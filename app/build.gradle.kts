@@ -50,7 +50,12 @@ fun buildConfigString(value: String): String =
 
 android {
     namespace = "dev.stackward"
-    compileSdk = 37
+    // Compose 1.13 (compose-bom bump, #145) needs compile SDK 37.1; targetSdk is unchanged.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.stackward"
