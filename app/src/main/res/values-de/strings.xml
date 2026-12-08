@@ -9,6 +9,9 @@
     <string name="cd_check_all">Alle Hosts prüfen</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="action_retry">Erneut versuchen</string>
+    <string name="action_copy">Kopieren</string>
+    <string name="detail_advice_label">Empfehlung</string>
+    <string name="detail_advice_copied">Kopiert</string>
 
     <string name="age_just_now">gerade eben</string>
     <plurals name="age_minutes">
@@ -24,7 +27,7 @@
         <item quantity="other">vor %d Tagen</item>
     </plurals>
 
-    <string name="dashboard_empty">Noch keine Hosts – tippe auf +, um einen zu verbinden.</string>
+    <string name="dashboard_empty">Noch keine Hosts — tippe + um einen zu verbinden.</string>
     <string name="health_never_checked">Noch nie geprüft</string>
     <string name="health_unreachable">Nicht erreichbar</string>
     <string name="health_stale">Veraltetes Ergebnis</string>
@@ -63,10 +66,80 @@
     <string name="detail_none_partial">Keine in dem, was gelesen werden konnte.</string>
     <string name="detail_blind_spots">Blinde Flecken</string>
     <string name="detail_blind_spots_explainer">Diese Teile des Hosts wurden nicht geprüft, „keine Probleme“ gilt dafür also nicht.</string>
+    <string name="action_ignore_service">Diese Unit ignorieren</string>
+    <string name="action_unignore_service">Wieder anzeigen</string>
+    <string name="detail_ignored_services_title">Ignorierte fehlgeschlagene Units (%1$d)</string>
+    <string name="detail_ignored_services_hint">Auf dem Host weiterhin gemeldet; nur auf diesem Handy ausgeblendet.</string>
+    <string name="cd_delete_host">Host vom Handy entfernen</string>
+    <string name="detail_delete_title">Diesen Host entfernen?</string>
+    <string name="detail_delete_body">%1$s wird auf diesem Handy aus Stackward entfernt. Server und SSH-Schlüssel bleiben unverändert.</string>
+    <string name="detail_delete_confirm">Entfernen</string>
+    <string name="detail_system_title">System</string>
+    <string name="detail_system_os">Betriebssystem</string>
+    <string name="detail_system_kernel">Kernel</string>
+    <string name="detail_system_uptime">Laufzeit</string>
+    <string name="detail_system_reboot">Neustart</string>
+    <string name="detail_system_reboot_yes">Neustart nötig</string>
+    <string name="detail_system_reboot_no">Kein Neustart nötig</string>
+    <string name="detail_system_updates">Updates</string>
+    <string name="detail_system_updates_none">Aktuell</string>
+    <string name="detail_system_updates_fmt">%1$d ausstehend (%2$d Security)</string>
+    <string name="detail_system_updates_absent">Nicht verfügbar (kein apt-Host)</string>
+    <string name="detail_system_updates_denied">Paketlisten nicht lesbar</string>
+    <string name="detail_system_updates_unknown">Unbekannt (altes check.sh)</string>
+    <string name="detail_system_check_script">Check-Skript</string>
+    <string name="detail_system_check_script_fmt">Version %1$d</string>
+    <string name="detail_system_check_script_unknown">Version unbekannt</string>
+
+    <string name="briefing_title">Zusammenfassung</string>
+    <string name="briefing_action_show">Zusammenfassung erstellen</string>
+    <string name="briefing_action_hide">Zusammenfassung ausblenden</string>
+    <string name="briefing_headline_clean">In diesem Check nichts Dringendes</string>
+    <string name="briefing_headline_partial">Keine Issues in dem, was gelesen wurde</string>
+    <plurals name="briefing_headline_issues">
+        <item quantity="one">%1$d Issue braucht Aufmerksamkeit</item>
+        <item quantity="other">%1$d Issues brauchen Aufmerksamkeit</item>
+    </plurals>
+    <string name="briefing_body_clean">Disk, Speicher, Dienste und die übrigen Prüfungen in diesem Lauf melden keine Probleme.</string>
+    <string name="briefing_body_partial">Einige Datenquellen fehlten oder waren nicht lesbar — das ist kein volles „alles klar“. Siehe blinde Flecken unten.</string>
+    <string name="briefing_body_issues">Nach Schwere sortiert. Die Hinweise stammen vom Host-Check — Befehle führst du selbst in einer vertrauenswürdigen Session aus; Stackward führt nichts aus.</string>
+    <plurals name="briefing_ignored_units">
+        <item quantity="one">%1$d fehlgeschlagene Unit ist nur auf diesem Handy ausgeblendet.</item>
+        <item quantity="other">%1$d fehlgeschlagene Units sind nur auf diesem Handy ausgeblendet.</item>
+    </plurals>
+    <string name="briefing_hint_reboot">Der Host meldet, dass ein Neustart nötig ist (oft nach Kernel- oder libc-Updates).</string>
+    <string name="briefing_hint_security_updates">Security-Updates für Pakete stehen auf diesem Host noch aus.</string>
+    <plurals name="briefing_more_issues">
+        <item quantity="one">%1$d weiteres Issue steht unten in der Liste.</item>
+        <item quantity="other">%1$d weitere Issues stehen unten in der Liste.</item>
+    </plurals>
+    <string name="briefing_priority_label">%1$d · %2$s</string>
+    <string name="briefing_footnote_rule_based">Regelbasierte Zusammenfassung, nur auf diesem Handy. Keine KI; ein lokales Modell kann später optional und on-demand ergänzt werden.</string>
+    <string name="severity_critical">Kritisch</string>
+    <string name="severity_high">Hoch</string>
+    <string name="severity_medium">Mittel</string>
+    <string name="severity_low">Niedrig</string>
+    <plurals name="system_uptime_days">
+        <item quantity="one">%1$d Tag, %2$d Std.</item>
+        <item quantity="other">%1$d Tage, %2$d Std.</item>
+    </plurals>
+    <plurals name="system_uptime_hours">
+        <item quantity="one">%1$d Std., %2$d Min.</item>
+        <item quantity="other">%1$d Std., %2$d Min.</item>
+    </plurals>
+    <plurals name="system_uptime_minutes">
+        <item quantity="one">%1$d Min.</item>
+        <item quantity="other">%1$d Min.</item>
+    </plurals>
     <string name="gap_denied">%1$s nicht lesbar</string>
     <string name="gap_unknown">%1$s: Abdeckung unbekannt (altes check.sh)</string>
 
     <string name="settings_title">Sicherheit &amp; Einstellungen</string>
+    <string name="settings_key_title">SSH-Schlüssel auf diesem Handy</string>
+    <string name="settings_key_fingerprint">Entsperren per Fingerabdruck oder starkem Face-Unlock (Android Keystore).</string>
+    <string name="settings_key_password">Entsperren mit dem App-Passwort von der Schlüsselerstellung — nicht per Fingerabdruck.</string>
+    <string name="settings_key_password_hint">Bei „Prüfen“ dieses Passwort im Dialog eingeben. Häufig, wenn Keystore bei der Einrichtung fehlgeschlagen ist.</string>
+    <string name="settings_key_password_fingerprint_available">Dieses Handy unterstützt Fingerabdruck-Schlüssel, dein aktueller Schlüssel ist aber noch passwortbasiert. SSH-Schlüssel rotieren, um auf Fingerabdruck umzusteigen.</string>
     <string name="settings_connection_title">Verbindungszustand</string>
     <string name="settings_no_server">Kein Server eingerichtet.</string>
     <string name="settings_jump_host">Jump-Host: %1$s</string>
@@ -168,6 +241,8 @@
     <string name="msg_export_failed">Export fehlgeschlagen</string>
     <string name="msg_export_no_destination">Exportziel konnte nicht geöffnet werden</string>
     <string name="msg_biometric_failed">Biometrische Authentifizierung fehlgeschlagen oder abgebrochen</string>
+    <string name="msg_key_locked">SSH-Schlüssel nicht entsperrt. Tippe erneut auf Prüfen und bestätige mit Fingerabdruck, oder gib dein Schlüssel-Passwort ein (siehe Einstellungen → SSH-Schlüssel auf diesem Handy).</string>
+    <string name="msg_check_failed_generic">Prüfung fehlgeschlagen</string>
     <string name="bio_rotate_title">SSH-Schlüssel erneuern</string>
     <string name="bio_rotate_subtitle">Biometrische Bestätigung zum Erneuern der Zugangsdaten erforderlich</string>
     <string name="bio_panic_title">Notfall-Sperrung</string>
@@ -176,11 +251,18 @@
     <!-- Unlock -->
     <string name="unlock_title">Hosts prüfen</string>
     <string name="unlock_subtitle">Bestätige, damit die App deinen SSH-Schlüssel nutzen darf</string>
-    <string name="unlock_cancelled">Nicht entsperrt – es wurde nichts geprüft</string>
+    <string name="unlock_cancelled">Fingerabdruck abgebrochen – es wurde nichts geprüft</string>
+    <string name="unlock_cancelled_password">Schlüssel-Entsperren abgebrochen – es wurde nichts geprüft</string>
+    <string name="bio_err_none_enrolled">Kein starker Fingerabdruck oder Face-Unlock eingerichtet. Fingerabdruck in den Android-Einstellungen hinzufügen (Face Unlock Klasse 3 geht auch). Nutzt dein SSH-Schlüssel ein App-Passwort, diesen Dialog verwenden.</string>
+    <string name="bio_err_hw_unavailable">Biometrie-Hardware vorübergehend nicht verfügbar. Kurz warten und erneut versuchen.</string>
+    <string name="bio_err_no_hardware">Das Gerät meldet keine starke Biometrie-Hardware.</string>
+    <string name="bio_err_security_update">Android braucht ein Sicherheitsupdate, bevor Biometrie genutzt werden kann.</string>
+    <string name="bio_err_unknown">Biometrie-Status unbekannt – erneut versuchen.</string>
+    <string name="bio_err_unavailable">Starke Biometrie ist auf diesem Gerät gerade nicht verfügbar.</string>
     <string name="pw_unlock_title">SSH-Schlüssel entsperren</string>
     <string name="pw_unlock_body">Gib das Schlüssel-Passwort ein, um deine Hosts zu prüfen.</string>
     <string name="pw_create_title">SSH-Schlüssel mit Passwort schützen</string>
-    <string name="pw_create_body">Dieses Telefon hat keine starke Fingerabdruck- oder Gesichtserkennung, daher wird der Schlüssel mit einem Passwort verschlüsselt gespeichert. Du gibst es einmal pro Prüfvorgang ein. Es gibt keine Wiederherstellung: Wenn du es vergisst, richte deine Hosts neu ein.</string>
+    <string name="pw_create_body">Der Schlüssel konnte nicht im Android Keystore gespeichert werden (oder es gibt keine starke Biometrie), daher wird er mit einem Passwort verschlüsselt, das du festlegst. Du gibst es einmal pro Prüfvorgang ein (ca. 60 Sekunden). Es gibt keine Wiederherstellung: Wenn du es vergisst, richte deine Hosts neu ein.</string>
     <string name="pw_field">Passwort</string>
     <string name="pw_repeat">Passwort wiederholen</string>
     <string name="pw_wrong">Falsches Passwort</string>

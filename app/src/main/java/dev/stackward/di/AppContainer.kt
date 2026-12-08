@@ -2,6 +2,7 @@ package dev.stackward.di
 
 import android.content.Context
 import dev.stackward.check.CheckResultStore
+import dev.stackward.check.IgnoredServicesRepository
 import dev.stackward.check.CheckScriptBundle
 import dev.stackward.check.CheckScriptRunner
 import dev.stackward.connection.ConnectionHealthRepository
@@ -30,6 +31,7 @@ class AppContainer(context: Context) {
     val checkScriptBundle = CheckScriptBundle(appContext)
     val checkScriptRunner = CheckScriptRunner({ profile, command -> ssh.execute(profile, command) }, checkScriptBundle)
     val checkResultStore = CheckResultStore(appContext)
+    val ignoredServicesRepository = IgnoredServicesRepository(appContext)
     val auditLogRepository = AuditLogRepository(appContext)
     val keyRotationService = KeyRotationService(
         keyManager = keyManager,

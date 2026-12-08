@@ -1,0 +1,47 @@
+TITLE: Dashboard Liste
+bytes: 522761
+
+STYLES (1):
+style="position:fixed;bottom:12px;left:12px;font:13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:#999;background:rgba(255,255,255,0.9);padding:6px 12px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,0.08);z-index:10000;"
+
+VISIBLE TEXT:
+Dashboard Liste
+#__bundler_loading { display: none; }
+This page requires JavaScript to display.
+Loading Dashboard Liste...
+Unpacking...
+window.__resources = "+JSON.stringify(U).replace(/
+";const x=d.match(/
+[]
+"
+\n
+\n
+\n
+Dashboard Liste
+\n
+\n
+\n
+\n
+\n
+\n
+\n
+\nbody{margin:0}\n
+\n
+\n
+\n
+Stackward
+192.168.1.10
+Noch nie geprüft
+proxmox.lan
+Nicht erreichbar · zuletzt geprüft vor 2 Std.
+Verbindung abgelehnt
+docker-01
+Veraltet · zuletzt geprüft vor 3 Tagen
+nas.lan
+Keine Probleme · zuletzt geprüft vor 5 Min.
+web-01
+3 Issues · 1 Blind Spot · zuletzt geprüft vor 5 Min.
+db-01
+2 Issues (1 kritisch) · zuletzt geprüft vor 5 Min.
+\n\n
+\n

@@ -1,12 +1,13 @@
 package dev.stackward.ui.dashboard
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,53 +17,41 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.stackward.R
-import dev.stackward.check.HostHealth
 import dev.stackward.ui.security.BiometricGate
 import dev.stackward.util.findFragmentActivity
-import dev.stackward.check.IssueSeverity
-
-private val StatusGreen = Color(0xFF2E7D32)
-private val StatusAmber = Color(0xFFF9A825)
-private val StatusOrange = Color(0xFFEF6C00)
-private val StatusRed = Color(0xFFC62828)
-private val StatusGray = Color(0xFF9E9E9E)
-
-private fun statusColor(host: HostSummary): Color = when (host.health) {
-    HostHealth.NEVER_CHECKED -> StatusGray
-    HostHealth.UNREACHABLE -> StatusRed
-    HostHealth.STALE -> StatusAmber
-    HostHealth.CLEAN -> StatusGreen
-    HostHealth.ISSUES -> when (host.maxSeverity) {
-        IssueSeverity.CRITICAL -> StatusRed
-        IssueSeverity.HIGH -> StatusOrange
-        IssueSeverity.MEDIUM -> StatusAmber
-        else -> StatusGreen
-    }
-}
+import dev.stackward.ui.theme.DcDesign
+import dev.stackward.ui.theme.LocalDcPalette
+import dev.stackward.ui.theme.StackwardPrimaryFab
+import dev.stackward.ui.theme.DcConfirmDialog
+import dev.stackward.ui.theme.StackwardScreenScaffold
+import dev.stackward.ui.theme.hostHealthColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,36 +64,65 @@ fun DashboardScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val gate = remember(context) { BiometricGate(context.findFragmentActivity()) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    if (uiState.isCheckingAll) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                    } else if (uiState.hosts.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.checkAll(gate) }) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cd_check_all))
-                        }
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings))
-                    }
-                },
+    val dc = LocalDcPalette.current
+    var pendingDelete by remember { mutableStateOf<HostSummary?>(null) }
+
+    pendingDelete?.let { target ->
+        val label = HostLabels.sshCli(target.profile, target.remoteHostname)
+        DcConfirmDialog(
+            title = stringResource(R.string.detail_delete_title),
+            body = stringResource(R.string.detail_delete_body, label),
+            confirmLabel = stringResource(R.string.detail_delete_confirm),
+            cancelLabel = stringResource(R.string.action_cancel),
+            destructiveConfirm = true,
+            onConfirm = {
+                viewModel.deleteHost(target.profile.id)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null },
+        )
+    }
+
+    StackwardScreenScaffold(
+        title = {
+            Text(
+                stringResource(R.string.app_name),
+                fontSize = DcDesign.TitleBarFontSize,
+                fontWeight = DcDesign.TitleBarFontWeight,
             )
         },
+        actions = {
+            if (uiState.isCheckingAll) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            } else if (uiState.hosts.isNotEmpty()) {
+                IconButton(onClick = { viewModel.checkAll(gate) }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cd_check_all))
+                }
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings))
+            }
+        },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddHost) {
+            StackwardPrimaryFab(onClick = onAddHost) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.cd_add_host))
             }
         },
     ) { padding ->
         if (uiState.hosts.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(32.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.dashboard_empty))
+                Text(
+                    stringResource(R.string.dashboard_empty),
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    color = dc.onSurfaceMuted,
+                )
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -128,66 +146,144 @@ fun DashboardScreen(
                         )
                     }
                 }
+                item { HorizontalDivider(color = dc.divider) }
                 items(uiState.hosts, key = { it.profile.id }) { host ->
-                    HostRow(
+                    SwipeableHostRow(
                         host = host,
                         onClick = { onOpenHost(host.profile.id) },
                         onCheckNow = { viewModel.checkNow(host.profile.id, gate) },
+                        onDeleteRequest = { pendingDelete = host },
                     )
+                    HorizontalDivider(color = dc.divider)
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HostRow(
+private fun SwipeableHostRow(
     host: HostSummary,
     onClick: () -> Unit,
     onCheckNow: () -> Unit,
+    onDeleteRequest: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val healthName = UiText.healthName(LocalContext.current, host.health)
+    val dc = LocalDcPalette.current
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDeleteRequest()
+                false
+            } else {
+                false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart || dismissState.progress > 0.05f) {
                 Box(
                     modifier = Modifier
-                        .size(12.dp)
-                        .background(color = statusColor(host), shape = CircleShape)
-                        .semantics { contentDescription = healthName },
-                )
-                Text(
-                    text = host.profile.host,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 12.dp).weight(1f),
-                )
-                if (host.isChecking) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                } else {
-                    IconButton(onClick = onCheckNow) {
-                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cd_check_now))
-                    }
+                        .fillMaxSize()
+                        .background(dc.errorText)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = stringResource(R.string.cd_delete_host),
+                        tint = androidx.compose.ui.graphics.Color.White,
+                    )
                 }
+            }
+        },
+        content = {
+            HostListRow(
+                host = host,
+                onClick = onClick,
+                onCheckNow = onCheckNow,
+                onLongPress = onDeleteRequest,
+            )
+        },
+    )
+}
+
+/** Flat list row per `11-dash-list.dc.html`. */
+@Composable
+private fun HostListRow(
+    host: HostSummary,
+    onClick: () -> Unit,
+    onCheckNow: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    val healthName = UiText.healthName(LocalContext.current, host.health)
+    val dc = LocalDcPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = DcDesign.RowMinHeight)
+            .background(dc.rowBackground)
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress)
+            .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (host.isChecking) {
+            CircularProgressIndicator(modifier = Modifier.size(14.dp))
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .background(color = hostHealthColor(host.health, host.maxSeverity), shape = CircleShape)
+                    .semantics { contentDescription = healthName },
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                text = HostLabels.sshCli(host.profile, host.remoteHostname),
+                fontSize = DcDesign.HostTitleSize,
+                fontWeight = DcDesign.HostTitleWeight,
+                color = dc.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            HostLabels.connectionEndpoint(host.profile, host.remoteHostname)?.let { endpoint ->
+                Text(
+                    text = endpoint,
+                    fontSize = DcDesign.StatusLineSize,
+                    lineHeight = 18.2.sp,
+                    color = dc.onSurfaceMuted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                )
             }
             Text(
                 text = UiText.statusLabel(LocalContext.current, host),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, start = 24.dp),
+                fontSize = DcDesign.StatusLineSize,
+                lineHeight = 18.2.sp,
+                color = dc.onSurfaceMuted,
+                modifier = Modifier.padding(top = 2.dp),
             )
             host.error?.let { error ->
                 Text(
                     text = error,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 4.dp, start = 24.dp),
+                    fontSize = DcDesign.StatusLineSize,
+                    color = dc.errorText,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
+            }
+        }
+        if (host.isChecking) {
+            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        } else {
+            IconButton(onClick = onCheckNow) {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cd_check_now))
             }
         }
     }

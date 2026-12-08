@@ -6,12 +6,15 @@ import androidx.lifecycle.viewModelScope
 import dev.stackward.R
 import dev.stackward.StackwardApplication
 import dev.stackward.ui.security.BiometricGate
+import dev.stackward.ui.security.prepareHostUnlock
 import dev.stackward.check.CheckRunResult
 import dev.stackward.check.HostHealth
 import dev.stackward.check.HostHealthMapper
 import dev.stackward.check.IssueSeverity
 import dev.stackward.check.coverageGaps
-import dev.stackward.check.maxSeverity
+import dev.stackward.check.issuesIgnoringServices
+import dev.stackward.check.maxSeverityOrNull
+import dev.stackward.di.removeProvisionedHost
 import dev.stackward.onboarding.ServerProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +24,8 @@ import kotlinx.coroutines.launch
 
 data class HostSummary(
     val profile: ServerProfile,
+    /** `hostname` from the last successful check.sh run, if any. */
+    val remoteHostname: String? = null,
     val lastCheckedAt: Long?,
     val issueCount: Int,
     val maxSeverity: IssueSeverity?,
@@ -52,9 +57,15 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private fun str(@androidx.annotation.StringRes id: Int): String = getApplication<Application>().getString(id)
 
     private suspend fun unlock(gate: BiometricGate): Boolean {
-        val ok = container.appUnlock.ensureUnlocked(gate, str(R.string.unlock_title), str(R.string.unlock_subtitle))
-        _uiState.update { it.copy(notice = if (ok) null else str(R.string.unlock_cancelled)) }
-        return ok
+        val notice = prepareHostUnlock(
+            container = container,
+            gate = gate,
+            appUnlock = container.appUnlock,
+            keyManager = container.keyManager,
+            str = ::str,
+        )
+        _uiState.update { it.copy(notice = notice) }
+        return notice == null
     }
 
     private val _uiState = MutableStateFlow(DashboardUiState())
@@ -68,6 +79,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update {
             it.copy(hosts = container.profileRepository.loadAll().map(::summaryFor))
         }
+    }
+
+    fun deleteHost(profileId: String) {
+        val profile = _uiState.value.hosts.find { it.profile.id == profileId }?.profile
+            ?: container.profileRepository.loadAll().find { it.id == profileId }
+            ?: return
+        container.removeProvisionedHost(profile)
+        refresh()
     }
 
     fun checkNow(profileId: String, gate: BiometricGate) {
@@ -103,8 +122,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val profile = _uiState.value.hosts.find { it.profile.id == profileId }?.profile ?: return false
         updateHost(profileId) { it.copy(isChecking = true, error = null) }
         // If the unlock window ran out mid-batch this asks again; otherwise it is a no-op.
-        if (!container.appUnlock.ensureUnlocked(gate, str(R.string.unlock_title), str(R.string.unlock_subtitle))) {
-            updateHost(profileId) { it.copy(isChecking = false, error = str(R.string.unlock_cancelled)) }
+        if (!unlock(gate)) {
+            updateHost(profileId) { it.copy(isChecking = false, error = _uiState.value.notice ?: str(R.string.unlock_cancelled)) }
             return false
         }
         return when (val outcome = container.checkScriptRunner.run(profile)) {
@@ -114,13 +133,18 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             }
             is CheckRunResult.Success -> {
                 container.checkResultStore.save(profileId, outcome.result)
+                val visible = outcome.result.issuesIgnoringServices(
+                    container.ignoredServicesRepository.getIgnored(profileId),
+                )
+                val reportedHost = outcome.result.hostname?.trim()?.takeIf { it.isNotEmpty() }
                 updateHost(profileId) {
                     it.copy(
                         isChecking = false,
                         error = null,
+                        remoteHostname = reportedHost,
                         lastCheckedAt = container.checkResultStore.getLastCheckedAt(profileId),
-                        issueCount = outcome.result.issues.size,
-                        maxSeverity = outcome.result.maxSeverity(),
+                        issueCount = visible.size,
+                        maxSeverity = visible.maxSeverityOrNull(),
                         blindSpots = outcome.result.coverageGaps().size,
                         lastFailureAt = null,
                         lastFailureMessage = null,
@@ -155,11 +179,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun summaryFor(profile: ServerProfile): HostSummary {
         val result = container.checkResultStore.load(profile.id)
+        val visible = result?.issuesIgnoringServices(container.ignoredServicesRepository.getIgnored(profile.id))
         return HostSummary(
             profile = profile,
+            remoteHostname = result?.hostname?.trim()?.takeIf { it.isNotEmpty() },
             lastCheckedAt = container.checkResultStore.getLastCheckedAt(profile.id),
-            issueCount = result?.issues?.size ?: 0,
-            maxSeverity = result?.maxSeverity(),
+            issueCount = visible?.size ?: 0,
+            maxSeverity = visible?.maxSeverityOrNull(),
             blindSpots = result?.coverageGaps()?.size ?: 0,
             lastFailureAt = container.checkResultStore.getLastFailureAt(profile.id),
             lastFailureMessage = container.checkResultStore.getLastFailureMessage(profile.id),

@@ -1,6 +1,9 @@
 package dev.stackward.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,19 +13,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,16 +32,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,14 +48,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.stackward.BuildConfig
 import dev.stackward.R
 import dev.stackward.connection.HostKeyFingerprint
@@ -68,6 +70,19 @@ import dev.stackward.ui.onboarding.OnboardingUiState
 import dev.stackward.ui.onboarding.OnboardingViewModel
 import dev.stackward.ui.onboarding.ProvisionStep
 import dev.stackward.ui.security.BiometricGate
+import dev.stackward.ui.theme.DcCard
+import dev.stackward.ui.theme.DcCodeBlock
+import dev.stackward.ui.theme.DcDangerCard
+import dev.stackward.ui.theme.DcDesign
+import dev.stackward.ui.theme.DcLabeledValue
+import dev.stackward.ui.theme.DcOutlinedButton
+import dev.stackward.ui.theme.DcPrimaryButton
+import dev.stackward.ui.theme.DcSectionLabel
+import dev.stackward.ui.theme.DcSuccessCard
+import dev.stackward.ui.theme.DcTonalButton
+import dev.stackward.ui.theme.LocalDcPalette
+import dev.stackward.ui.theme.StackwardColor
+import dev.stackward.ui.theme.StackwardScreenScaffold
 import dev.stackward.util.findFragmentActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -83,6 +98,7 @@ fun OnboardingScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val dc = LocalDcPalette.current
     val biometricGate = remember(context) {
         BiometricGate(context.findFragmentActivity())
     }
@@ -116,18 +132,20 @@ fun OnboardingScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.onb_title)) },
-                navigationIcon = {
-                    if (onCancel != null) {
-                        IconButton(onClick = onCancel) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                        }
-                    }
-                },
+    StackwardScreenScaffold(
+        title = {
+            Text(
+                stringResource(R.string.onb_title),
+                fontSize = DcDesign.TitleBarFontSize,
+                fontWeight = DcDesign.TitleBarFontWeight,
             )
+        },
+        navigationIcon = {
+            if (onCancel != null) {
+                IconButton(onClick = onCancel) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
@@ -135,15 +153,13 @@ fun OnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             when (uiState.step) {
                 ProvisionStep.SUCCESS -> SuccessContent(
                     uiState = uiState,
-                    biometricGate = biometricGate,
-                    viewModel = viewModel,
                     onViewLogs = onProvisioned,
                 )
                 ProvisionStep.PROVISIONING -> ProvisioningContent()
@@ -189,12 +205,10 @@ fun OnboardingScreen(
             uiState.error?.let { error ->
                 Text(
                     text = error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
+                    color = dc.errorText,
+                    fontSize = 14.sp,
                 )
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -204,58 +218,60 @@ private fun PrepInfoContent(
     onContinue: () -> Unit,
     onCopyCommand: () -> Unit,
 ) {
-    Icon(
-        Icons.Default.Info,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-    )
-    Text(
-        text = stringResource(R.string.onb_prep_title),
-        style = MaterialTheme.typography.titleMedium,
-    )
+    val dc = LocalDcPalette.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            Icons.Default.Info,
+            contentDescription = null,
+            tint = dc.primary,
+            modifier = Modifier.size(28.dp),
+        )
+        Text(
+            text = stringResource(R.string.onb_prep_title),
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Medium,
+            color = dc.onSurface,
+        )
+    }
     Text(
         text = stringResource(R.string.onb_prep_body),
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    Text(
-        text = stringResource(R.string.onb_prep_create),
-        style = MaterialTheme.typography.bodyMedium,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        color = dc.onSurface,
     )
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SelectionContainer {
-                Text(
-                    text = OnboardingFlow.PREP_ADDUSER_COMMAND,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-            TextButton(onClick = onCopyCommand) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null)
-                Text(stringResource(R.string.onb_copy_command), modifier = Modifier.padding(start = 8.dp))
-            }
+    DcCard {
+        DcSectionLabel(stringResource(R.string.onb_prep_create))
+        DcCodeBlock(OnboardingFlow.PREP_ADDUSER_COMMAND)
+        DcOutlinedButton(onClick = onCopyCommand) {
+            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(
+                stringResource(R.string.onb_copy_command),
+                modifier = Modifier.padding(start = 8.dp),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 
     Text(
         text = stringResource(R.string.onb_prep_after),
-        style = MaterialTheme.typography.bodyMedium,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+        color = dc.onSurfaceMuted,
     )
     Text(
         text = stringResource(R.string.onb_build, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        color = dc.onSurfaceMuted,
     )
 
-    Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.onb_continue))
+    DcPrimaryButton(onClick = onContinue) {
+        Text(stringResource(R.string.onb_continue), fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -273,11 +289,16 @@ private fun InputContent(
     onPrivateKeyPemChange: (String) -> Unit,
     onPrivateKeyPassphraseChange: (String) -> Unit,
 ) {
+    val dc = LocalDcPalette.current
     val keyCopiedMessage = stringResource(R.string.onb_key_copied)
     val agentKeyLabel = stringResource(R.string.onb_agent_key_label)
+    val fieldShape = RoundedCornerShape(8.dp)
+
     Text(
         text = stringResource(R.string.onb_input_intro),
-        style = MaterialTheme.typography.bodyMedium,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+        color = dc.onSurfaceMuted,
     )
 
     OutlinedTextField(
@@ -286,6 +307,7 @@ private fun InputContent(
         label = { Text(stringResource(R.string.onb_host)) },
         placeholder = { Text("192.168.1.10") },
         singleLine = true,
+        shape = fieldShape,
         modifier = Modifier.fillMaxWidth(),
     )
 
@@ -294,6 +316,7 @@ private fun InputContent(
         onValueChange = viewModel::onPortChange,
         label = { Text(stringResource(R.string.onb_port)) },
         singleLine = true,
+        shape = fieldShape,
         modifier = Modifier.fillMaxWidth(),
     )
 
@@ -306,10 +329,11 @@ private fun InputContent(
             Text(stringResource(R.string.onb_user_hint))
         },
         singleLine = true,
+        shape = fieldShape,
         modifier = Modifier.fillMaxWidth(),
     )
 
-    Text(stringResource(R.string.onb_login_method), style = MaterialTheme.typography.titleSmall)
+    DcSectionLabel(stringResource(R.string.onb_login_method))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -334,6 +358,7 @@ private fun InputContent(
                 label = { Text(stringResource(R.string.onb_password)) },
                 placeholder = { Text(stringResource(R.string.onb_password_hint)) },
                 singleLine = true,
+                shape = fieldShape,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
@@ -370,6 +395,7 @@ private fun InputContent(
                 readOnly = agentKeyFillsField,
                 minLines = 4,
                 maxLines = 8,
+                shape = fieldShape,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (agentKeyFillsField) {
@@ -385,6 +411,7 @@ private fun InputContent(
                     onValueChange = onPrivateKeyPassphraseChange,
                     label = { Text(stringResource(R.string.onb_passphrase)) },
                     singleLine = true,
+                    shape = fieldShape,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
@@ -399,6 +426,7 @@ private fun InputContent(
         label = { Text(stringResource(R.string.onb_knock)) },
         placeholder = { Text("7000,8000,9000") },
         singleLine = true,
+        shape = fieldShape,
         modifier = Modifier.fillMaxWidth(),
     )
 
@@ -408,11 +436,11 @@ private fun InputContent(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(stringResource(R.string.onb_jump_use), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.onb_jump_use), fontSize = 16.sp, color = dc.onSurface)
             Text(
                 text = stringResource(R.string.onb_jump_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                color = dc.onSurfaceMuted,
             )
         }
         Switch(
@@ -428,6 +456,7 @@ private fun InputContent(
             label = { Text(stringResource(R.string.onb_jump_host)) },
             placeholder = { Text("bastion.example.com") },
             singleLine = true,
+            shape = fieldShape,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -435,19 +464,21 @@ private fun InputContent(
             onValueChange = viewModel::onJumpHostPortChange,
             label = { Text(stringResource(R.string.onb_jump_port)) },
             singleLine = true,
+            shape = fieldShape,
             modifier = Modifier.fillMaxWidth(),
         )
     }
 
-    Button(
+    DcTonalButton(
         onClick = viewModel::generateSshKey,
         enabled = !uiState.isGeneratingKey,
-        modifier = Modifier.fillMaxWidth(),
     ) {
-        Icon(Icons.Default.Key, contentDescription = null)
+        Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(18.dp))
         Text(
             text = if (uiState.isGeneratingKey) stringResource(R.string.onb_generating) else stringResource(R.string.onb_generate),
             modifier = Modifier.padding(start = 8.dp),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
         )
     }
 
@@ -462,14 +493,13 @@ private fun InputContent(
         )
     }
 
-    OutlinedButton(onClick = viewModel::backToPrep, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.onb_back_prep))
+    DcOutlinedButton(onClick = viewModel::backToPrep) {
+        Text(stringResource(R.string.onb_back_prep), fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 
-    Button(
+    DcPrimaryButton(
         onClick = viewModel::continueToConfirm,
         enabled = uiState.canContinueToConfirm && !uiState.isTestingConnection,
-        modifier = Modifier.fillMaxWidth(),
     ) {
         if (uiState.isTestingConnection) {
             CircularProgressIndicator(
@@ -477,21 +507,22 @@ private fun InputContent(
                     .size(18.dp)
                     .padding(end = 8.dp),
                 strokeWidth = 2.dp,
+                color = Color.White,
             )
-            Text(stringResource(R.string.onb_testing))
+            Text(stringResource(R.string.onb_testing), fontSize = 15.sp, fontWeight = FontWeight.Medium)
         } else {
-            Icon(Icons.Default.Lock, contentDescription = null)
-            Text(stringResource(R.string.onb_connect_review), modifier = Modifier.padding(start = 8.dp))
+            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(
+                stringResource(R.string.onb_connect_review),
+                modifier = Modifier.padding(start = 8.dp),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 
     uiState.connectionProbe?.let { probe ->
-        Text(
-            text = probe,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        DcCodeBlock(probe)
     }
 }
 
@@ -502,160 +533,194 @@ private fun ConfirmContent(
     onInstall: () -> Unit,
     onElevatedPrivilegeAcknowledgedChange: (Boolean) -> Unit,
 ) {
+    val dc = LocalDcPalette.current
+    val dark = isSystemInDarkTheme()
     Text(
         text = stringResource(R.string.onb_confirm_title),
-        style = MaterialTheme.typography.titleMedium,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.Medium,
+        color = dc.onSurface,
     )
     Text(
         text = stringResource(R.string.onb_confirm_body, uiState.agentUsername),
-        style = MaterialTheme.typography.bodyMedium,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        color = dc.onSurface,
     )
 
     uiState.connectionProbe?.let { probe ->
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            SelectionContainer {
-                Text(
-                    text = probe,
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
+        DcCard {
+            DcCodeBlock(probe)
         }
     }
 
     if (uiState.elevatedPrivilegeDetected) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-            ),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        val warnTitleColor = if (dark) StackwardColor.ErrorOnDark else Color(0xFF7A1510)
+        val warnBodyColor = if (dark) StackwardColor.ErrorOnDark else StackwardColor.OnErrorContainer
+        DcDangerCard(strongBorder = true) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Icon(
+                    Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = warnTitleColor,
+                    modifier = Modifier.size(24.dp),
+                )
                 Text(
                     text = stringResource(R.string.onb_elevated_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = warnTitleColor,
+                )
+            }
+            Text(
+                text = stringResource(R.string.onb_elevated_body),
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+                color = warnBodyColor,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = uiState.elevatedPrivilegeAcknowledged,
+                    onCheckedChange = onElevatedPrivilegeAcknowledgedChange,
                 )
                 Text(
-                    text = stringResource(R.string.onb_elevated_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    text = stringResource(R.string.onb_elevated_ack),
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    color = warnBodyColor,
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = uiState.elevatedPrivilegeAcknowledged,
-                        onCheckedChange = onElevatedPrivilegeAcknowledgedChange,
-                    )
-                    Text(
-                        text = stringResource(R.string.onb_elevated_ack),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
             }
         }
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        SelectionContainer {
-            Text(
-                text = uiState.setupPreview.orEmpty(),
-                modifier = Modifier.padding(16.dp),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
+    DcCard {
+        DcCodeBlock(uiState.setupPreview.orEmpty())
     }
 
     Text(
         text = stringResource(R.string.onb_confirm_wipe),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+        color = dc.onSurfaceMuted,
     )
 
-    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.action_back))
+    DcOutlinedButton(onClick = onBack) {
+        Text(stringResource(R.string.action_back), fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 
-    Button(
+    DcPrimaryButton(
         onClick = onInstall,
         enabled = uiState.canStartSetup && !uiState.isProvisioning,
-        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(stringResource(R.string.onb_install))
+        Text(stringResource(R.string.onb_install), fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
 private fun ProvisioningContent() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val dc = LocalDcPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        Text(stringResource(R.string.onb_installing))
+        Spacer(modifier = Modifier.height(16.dp))
+        CircularProgressIndicator(
+            modifier = Modifier.size(48.dp),
+            color = dc.primary,
+        )
+        Text(
+            stringResource(R.string.onb_installing),
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            color = dc.onSurface,
+            textAlign = TextAlign.Center,
+        )
         Text(
             text = stringResource(R.string.onb_installing_jump),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = dc.onSurfaceMuted,
+            textAlign = TextAlign.Center,
         )
-        CircularProgressIndicator()
     }
 }
 
 @Composable
 private fun SuccessContent(
     uiState: OnboardingUiState,
-    biometricGate: BiometricGate,
-    viewModel: OnboardingViewModel,
     onViewLogs: () -> Unit,
 ) {
     val profile = uiState.provisionedProfile ?: return
+    val dc = LocalDcPalette.current
+    val dark = isSystemInDarkTheme()
+    val badgeBg = if (dark) Color(0xFF1E3A22) else Color(0xFFDDEFDF)
+    val badgeIcon = if (dark) Color(0xFF81C784) else Color(0xFF1B5E20)
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Default.CheckCircle, contentDescription = null)
-            Text(stringResource(R.string.onb_done_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.onb_done_host, "${profile.host}:${profile.port}"))
-            profile.jumpHost?.let { jump ->
-                Text(stringResource(R.string.onb_done_jump, "$jump:${profile.jumpHostPort}"))
-            }
-            Text(stringResource(R.string.onb_done_user, profile.username))
-            Text(
-                text = stringResource(R.string.onb_done_hostkey, HostKeyFingerprint.openSshLabel(profile.hostKeyFingerprint)),
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.bodySmall,
+    DcSuccessCard {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(badgeBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Default.Check,
+                contentDescription = null,
+                tint = badgeIcon,
+                modifier = Modifier.size(28.dp),
             )
-            profile.jumpHostKeyFingerprint?.let { jumpFp ->
-                Text(
-                    text = stringResource(R.string.onb_done_jumpkey, HostKeyFingerprint.openSshLabel(jumpFp)),
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            uiState.verificationOutput?.let { output ->
-                Text(stringResource(R.string.onb_verification), style = MaterialTheme.typography.labelMedium)
-                Text(output, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = onViewLogs,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.action_done))
-            }
         }
+        Text(
+            stringResource(R.string.onb_done_title),
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            fontWeight = FontWeight.Medium,
+            color = dc.onSurface,
+        )
+        DcLabeledValue(
+            label = stringResource(R.string.onb_host),
+            value = "${profile.host}:${profile.port}",
+        )
+        profile.jumpHost?.let { jump ->
+            DcLabeledValue(
+                label = stringResource(R.string.onb_jump_host),
+                value = "$jump:${profile.jumpHostPort}",
+            )
+        }
+        DcLabeledValue(
+            label = stringResource(R.string.onb_user),
+            value = profile.username,
+        )
+        DcLabeledValue(
+            label = stringResource(R.string.onb_done_hostkey, HostKeyFingerprint.openSshLabel(profile.hostKeyFingerprint)),
+            value = HostKeyFingerprint.openSshLabel(profile.hostKeyFingerprint),
+        )
+        profile.jumpHostKeyFingerprint?.let { jumpFp ->
+            DcLabeledValue(
+                label = stringResource(R.string.onb_done_jumpkey, HostKeyFingerprint.openSshLabel(jumpFp)),
+                value = HostKeyFingerprint.openSshLabel(jumpFp),
+            )
+        }
+    }
+
+    uiState.verificationOutput?.let { output ->
+        DcCard {
+            DcSectionLabel(stringResource(R.string.onb_verification))
+            DcCodeBlock(output)
+        }
+    }
+
+    DcPrimaryButton(onClick = onViewLogs) {
+        Text(stringResource(R.string.action_done), fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -665,35 +730,28 @@ private fun PublicKeyCard(
     usesHardwareKeystore: Boolean,
     onCopy: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.onb_pubkey_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(8.dp))
-            SelectionContainer {
-                Text(
-                    text = publicKey,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
+    val dc = LocalDcPalette.current
+    DcCard {
+        DcSectionLabel(stringResource(R.string.onb_pubkey_title))
+        DcCodeBlock(publicKey)
+        Text(
+            text = if (usesHardwareKeystore) {
+                stringResource(R.string.onb_key_keystore)
+            } else {
+                stringResource(R.string.onb_key_software)
+            },
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = dc.onSurfaceMuted,
+        )
+        DcTonalButton(onClick = onCopy) {
+            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
-                text = if (usesHardwareKeystore) {
-                    stringResource(R.string.onb_key_keystore)
-                } else {
-                    stringResource(R.string.onb_key_software)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(R.string.onb_copy_pubkey),
+                modifier = Modifier.padding(start = 8.dp),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(onClick = onCopy, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null)
-                Text(stringResource(R.string.onb_copy_pubkey), modifier = Modifier.padding(start = 8.dp))
-            }
         }
     }
 }

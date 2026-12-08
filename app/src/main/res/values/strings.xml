@@ -10,6 +10,9 @@
     <string name="cd_check_all">Check all hosts</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_retry">Retry</string>
+    <string name="action_copy">Copy</string>
+    <string name="detail_advice_label">Recommendation</string>
+    <string name="detail_advice_copied">Copied</string>
 
     <!-- Ages -->
     <string name="age_just_now">just now</string>
@@ -67,11 +70,82 @@
     <string name="detail_none_partial">None found in what could be read.</string>
     <string name="detail_blind_spots">Blind spots</string>
     <string name="detail_blind_spots_explainer">These parts of the host were not checked, so \"no issues\" does not cover them.</string>
+    <string name="action_ignore_service">Ignore this unit</string>
+    <string name="action_unignore_service">Show again</string>
+    <string name="detail_ignored_services_title">Ignored failed units (%1$d)</string>
+    <string name="detail_ignored_services_hint">Still reported on the host; hidden here on this phone only.</string>
+    <string name="cd_delete_host">Remove host from phone</string>
+    <string name="detail_delete_title">Remove this host?</string>
+    <string name="detail_delete_body">%1$s will be removed from Stackward on this phone. The server and SSH key are unchanged.</string>
+    <string name="detail_delete_confirm">Remove</string>
+    <string name="detail_system_title">System</string>
+    <string name="detail_system_os">Operating system</string>
+    <string name="detail_system_kernel">Kernel</string>
+    <string name="detail_system_uptime">Uptime</string>
+    <string name="detail_system_reboot">Reboot</string>
+    <string name="detail_system_reboot_yes">Reboot required</string>
+    <string name="detail_system_reboot_no">No reboot pending</string>
+    <string name="detail_system_updates">Updates</string>
+    <string name="detail_system_updates_none">Up to date</string>
+    <string name="detail_system_updates_fmt">%1$d pending (%2$d security)</string>
+    <string name="detail_system_updates_absent">Not available (non-apt host)</string>
+    <string name="detail_system_updates_denied">Could not read package lists</string>
+    <string name="detail_system_updates_unknown">Unknown (old check script)</string>
+    <string name="detail_system_check_script">Check script</string>
+    <string name="detail_system_check_script_fmt">Version %1$d</string>
+    <string name="detail_system_check_script_unknown">Version unknown</string>
+
+    <!-- Rule-based on-demand briefing (no on-device model) -->
+    <string name="briefing_title">Summary</string>
+    <string name="briefing_action_show">Create summary</string>
+    <string name="briefing_action_hide">Hide summary</string>
+    <string name="briefing_headline_clean">Nothing urgent in this check</string>
+    <string name="briefing_headline_partial">No issues in what was read</string>
+    <plurals name="briefing_headline_issues">
+        <item quantity="one">%1$d issue needs attention</item>
+        <item quantity="other">%1$d issues need attention</item>
+    </plurals>
+    <string name="briefing_body_clean">Disk, memory, services, and the other checks in this run reported no problems.</string>
+    <string name="briefing_body_partial">Some data sources were missing or unreadable, so this is not a full all-clear. See blind spots below.</string>
+    <string name="briefing_body_issues">Sorted by severity. Hints below are text from the host check — run commands yourself on a trusted session; Stackward does not execute them.</string>
+    <plurals name="briefing_ignored_units">
+        <item quantity="one">%1$d failed unit is hidden on this phone only.</item>
+        <item quantity="other">%1$d failed units are hidden on this phone only.</item>
+    </plurals>
+    <string name="briefing_hint_reboot">The host reports a reboot is required (often after kernel or libc updates).</string>
+    <string name="briefing_hint_security_updates">Security package updates are pending on this host.</string>
+    <plurals name="briefing_more_issues">
+        <item quantity="one">%1$d more issue is listed below.</item>
+        <item quantity="other">%1$d more issues are listed below.</item>
+    </plurals>
+    <string name="briefing_priority_label">%1$d · %2$s</string>
+    <string name="briefing_footnote_rule_based">Rule-based summary on this phone only. Not AI; a local model may be added later as an optional on-demand step.</string>
+    <string name="severity_critical">Critical</string>
+    <string name="severity_high">High</string>
+    <string name="severity_medium">Medium</string>
+    <string name="severity_low">Low</string>
+    <plurals name="system_uptime_days">
+        <item quantity="one">%1$d day, %2$d h</item>
+        <item quantity="other">%1$d days, %2$d h</item>
+    </plurals>
+    <plurals name="system_uptime_hours">
+        <item quantity="one">%1$d h, %2$d min</item>
+        <item quantity="other">%1$d h, %2$d min</item>
+    </plurals>
+    <plurals name="system_uptime_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
     <string name="gap_denied">%1$s not readable</string>
     <string name="gap_unknown">%1$s coverage unknown (old check.sh)</string>
 
     <!-- Settings -->
     <string name="settings_title">Security &amp; settings</string>
+    <string name="settings_key_title">SSH key on this phone</string>
+    <string name="settings_key_fingerprint">Unlocked with fingerprint or strong face (Android Keystore).</string>
+    <string name="settings_key_password">Unlocked with the app password you chose when the key was created — not fingerprint.</string>
+    <string name="settings_key_password_hint">When you tap Check, enter that password in the dialog. Common after Keystore setup failed during onboarding.</string>
+    <string name="settings_key_password_fingerprint_available">This phone supports fingerprint keys now, but your current key is still password-based. Rotate the SSH key to move to fingerprint.</string>
     <string name="settings_connection_title">Connection health</string>
     <string name="settings_no_server">No server provisioned.</string>
     <string name="settings_jump_host">Jump host: %1$s</string>
@@ -173,6 +247,8 @@
     <string name="msg_export_failed">Export failed</string>
     <string name="msg_export_no_destination">Could not open export destination</string>
     <string name="msg_biometric_failed">Biometric authentication failed or cancelled</string>
+    <string name="msg_key_locked">SSH key not unlocked. Tap Check again and confirm with your fingerprint, or enter your key password if the key uses one (see Settings → SSH key on this phone).</string>
+    <string name="msg_check_failed_generic">Check failed</string>
     <string name="bio_rotate_title">Rotate SSH key</string>
     <string name="bio_rotate_subtitle">Biometric required to rotate credentials</string>
     <string name="bio_panic_title">Emergency revoke</string>
@@ -181,11 +257,18 @@
     <!-- Unlock -->
     <string name="unlock_title">Check hosts</string>
     <string name="unlock_subtitle">Confirm to let the app use your SSH key</string>
-    <string name="unlock_cancelled">Not unlocked — nothing was checked</string>
+    <string name="unlock_cancelled">Fingerprint cancelled — nothing was checked</string>
+    <string name="unlock_cancelled_password">Key unlock cancelled — nothing was checked</string>
+    <string name="bio_err_none_enrolled">No strong fingerprint or face unlock enrolled. Enroll fingerprint in Android Settings (Class-3 face also works). If your SSH key uses an app password, use that dialog instead.</string>
+    <string name="bio_err_hw_unavailable">Biometric hardware is temporarily unavailable. Try again in a moment.</string>
+    <string name="bio_err_no_hardware">This device reports no strong biometric hardware.</string>
+    <string name="bio_err_security_update">Android needs a security update before biometrics can be used.</string>
+    <string name="bio_err_unknown">Biometric status unknown — try again.</string>
+    <string name="bio_err_unavailable">Strong biometric is not available on this device right now.</string>
     <string name="pw_unlock_title">Unlock SSH key</string>
     <string name="pw_unlock_body">Enter the key password to check your hosts.</string>
     <string name="pw_create_title">Protect the SSH key with a password</string>
-    <string name="pw_create_body">This phone has no strong fingerprint or face unlock, so the key is stored encrypted under a password. You enter it once per check session. There is no recovery: if you forget it, set your hosts up again.</string>
+    <string name="pw_create_body">The key could not be stored in Android Keystore (or this phone has no strong biometric), so it is encrypted under a password you choose. You enter it once per check session (about 60 seconds). There is no recovery: if you forget it, set your hosts up again.</string>
     <string name="pw_field">Password</string>
     <string name="pw_repeat">Repeat password</string>
     <string name="pw_wrong">Wrong password</string>

@@ -124,6 +124,7 @@ environment variable of the same name):
 | Disk | any real mounted filesystem > `DISK_CRITICAL_PCT` (95) | critical |
 | Memory | used > `MEM_WARNING_PCT` (80) | high |
 | Services | each failed systemd unit | critical |
+| | *(app)* operator can ignore named units per host on the phone; checks still report them | |
 | Security | `PasswordAuthentication yes` in `sshd_config` | critical |
 | Security | more than 20 listening TCP ports | medium |
 | Logs | more than 5 `err`-priority entries in the last `SYSTEMD_JOURNAL_LINES` (100) journal lines | medium |

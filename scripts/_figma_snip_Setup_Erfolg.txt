@@ -1,0 +1,47 @@
+TITLE: Setup Erfolg
+bytes: 517079
+
+STYLES (1):
+style="position:fixed;bottom:12px;left:12px;font:13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:#999;background:rgba(255,255,255,0.9);padding:6px 12px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,0.08);z-index:10000;"
+
+VISIBLE TEXT:
+Setup Erfolg
+#__bundler_loading { display: none; }
+This page requires JavaScript to display.
+Loading Setup Erfolg...
+Unpacking...
+window.__resources = "+JSON.stringify(U).replace(/
+";const x=d.match(/
+[]
+"
+\n
+\n
+\n
+Setup Erfolg
+\n
+\n
+\n
+\n
+\n
+\n
+\n
+\nbody{margin:0}\n
+\n
+\n
+\n
+Stackward Setup
+Host verbunden
+Host
+192.168.1.10:22
+Jump Host (optional)
+bastion.example.com:22
+Agent-User
+stackward-agent
+Host-Key-Fingerprint
+SHA256:[FINGERPRINT]
+Verifikations-Ausgabe
+[Verifikations-Ausgabe]
+Der erste Check kann manuell gestartet werden.
+Fertig
+\n\n
+\n

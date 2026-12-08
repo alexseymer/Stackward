@@ -17,6 +17,8 @@ import java.text.DateFormat
 import java.util.Date
 
 data class SettingsUiState(
+    val sshKeyUsesFingerprint: Boolean = false,
+    val deviceSupportsFingerprintKey: Boolean = false,
     val profileHost: String? = null,
     val profilePort: Int? = null,
     val jumpHost: String? = null,
@@ -53,8 +55,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val lastSuccess = profile?.let { container.connectionHealth.getLastSuccessAt(it.id) }
         val lastFailure = profile?.let { container.connectionHealth.getLastFailureAt(it.id) }
 
+        val keys = container.keyManager
         _uiState.update {
             it.copy(
+                sshKeyUsesFingerprint = keys.hasKeypair() && keys.usesHardwareKeystore(),
+                deviceSupportsFingerprintKey = keys.deviceSupportsFingerprintKey(),
                 profileHost = profile?.host,
                 profilePort = profile?.port,
                 jumpHost = profile?.jumpHost,
@@ -93,8 +98,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, showRotateConfirm = false, error = null) }
-            // A password-sealed key (phones without a strong biometric) needs a password for its successor.
-            val newKeyPassword = if (container.keyManager.needsPasswordForNewKey()) {
+            var newKeyPassword: CharArray? = if (container.keyManager.needsPasswordForNewKey()) {
                 container.appUnlock.askNewPassword() ?: run {
                     _uiState.update { it.copy(isBusy = false, error = str(R.string.unlock_cancelled)) }
                     return@launch
@@ -102,13 +106,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             } else {
                 null
             }
-            runCatching {
-                try {
-                    container.keyRotationService.rotate(profile, newKeyPassword)
-                } finally {
-                    newKeyPassword?.fill('\u0000')
+            try {
+                val result = run {
+                    while (true) {
+                        try {
+                            return@run container.keyRotationService.rotate(profile, newKeyPassword)
+                        } catch (_: dev.stackward.crypto.SoftwareKeyPasswordRequiredException) {
+                            newKeyPassword?.fill('\u0000')
+                            newKeyPassword = container.appUnlock.askNewPassword() ?: run {
+                                _uiState.update { it.copy(isBusy = false, error = str(R.string.unlock_cancelled)) }
+                                return@launch
+                            }
+                        }
+                    }
+                    @Suppress("UNREACHABLE_CODE")
+                    error("unreachable")
                 }
-            }.onSuccess { result ->
                 _uiState.update {
                     it.copy(
                         isBusy = false,
@@ -116,13 +129,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
                 refresh()
-            }.onFailure { error ->
+            } catch (error: Exception) {
                 _uiState.update {
                     it.copy(
                         isBusy = false,
                         error = error.message ?: str(R.string.msg_rotation_failed),
                     )
                 }
+            } finally {
+                newKeyPassword?.fill('\u0000')
             }
         }
     }
