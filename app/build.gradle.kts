@@ -61,8 +61,8 @@ android {
         applicationId = "dev.stackward"
         minSdk = 28
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.5.29-dogfood"
+        versionCode = 30
+        versionName = "0.5.30-dogfood"
 
         buildConfigField("boolean", "DEV_PREFILL", "false")
         buildConfigField("String", "DEV_HOST", "\"\"")
