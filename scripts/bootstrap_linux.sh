@@ -84,7 +84,7 @@ install -d -m 750 -o "${AGENT_USER}" -g "${AGENT_USER}" "${AGENT_HOME}/.stackwar
 cat > "${AGENT_HOME}/.stackward/check.sh" << 'CHECK_SCRIPT_EOF'
 #!/usr/bin/env bash
 # ~/.stackward/check.sh — host anomaly detection for Stackward
-# stackward-check-version: 3
+# stackward-check-version: 4
 #
 # Bump the version above whenever this file changes: the app compares it with the
 # `version` this script reports and re-installs the bundled copy when it is newer.
@@ -254,12 +254,12 @@ gather_system_facts() {
         local sim
         if sim=$(apt-get -s upgrade 2>/dev/null); then
             SYS_UPDATES_COV=ok
-            SYS_UPD_TOTAL=$(printf '%s\n' "${sim}" | grep -c '^Inst' 2>/dev/null || echo 0)
-            SYS_UPD_SECURITY=$(printf '%s\n' "${sim}" | grep -ci 'security' 2>/dev/null || echo 0)
-            SYS_UPD_TOTAL=${SYS_UPD_TOTAL//[!0-9]/}
-            SYS_UPD_SECURITY=${SYS_UPD_SECURITY//[!0-9]/}
-            : "${SYS_UPD_TOTAL:=0}"
-            : "${SYS_UPD_SECURITY:=0}"
+            # grep -c exits 1 when the count is 0 but still prints "0"; never use "|| echo 0" here
+            # or command substitution captures "0" twice and JSON gets invalid "00".
+            SYS_UPD_TOTAL=$(printf '%s\n' "${sim}" | grep -cE '^Inst' 2>/dev/null || true)
+            SYS_UPD_SECURITY=$(printf '%s\n' "${sim}" | grep -ciE '^Inst.*security' 2>/dev/null || true)
+            SYS_UPD_TOTAL=$((10#${SYS_UPD_TOTAL:-0}))
+            SYS_UPD_SECURITY=$((10#${SYS_UPD_SECURITY:-0}))
         else
             SYS_UPDATES_COV=denied
         fi
