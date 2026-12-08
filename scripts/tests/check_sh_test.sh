@@ -41,7 +41,7 @@ make_stub() {
     } >"${BIN}/${name}"
     chmod +x "${BIN}/${name}"
 }
-for stub in df systemctl ss journalctl docker; do make_stub "${stub}"; done
+for stub in df systemctl ss journalctl docker apt-get; do make_stub "${stub}"; done
 
 pass=0 fail=0 xfail=0 xpass=0
 
@@ -59,12 +59,21 @@ EOF
     printf 'State Recv-Q Send-Q Local Address:Port\nLISTEN 0 128 0.0.0.0:22\nLISTEN 0 128 0.0.0.0:80\n' >"${CASE_DIR}/ss.out"
     : >"${CASE_DIR}/journalctl.out"
     : >"${CASE_DIR}/docker.out"
+    cat >"${CASE_DIR}/os-release" <<'EOF'
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+EOF
+    printf '3600.5 1200.2\n' >"${CASE_DIR}/uptime"
+    printf 'Reading package lists...\nBuilding dependency tree...\n0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n' >"${CASE_DIR}/apt-get.out"
     export CASE_DIR
 }
 
 run_check() {
     env -i PATH="${BIN}" HOME="${WORK}" CASE_DIR="${CASE_DIR}" \
         PROC_MEMINFO="${CASE_DIR}/meminfo" SSHD_CONFIG="${CASE_DIR}/sshd_config" \
+        OS_RELEASE="${CASE_DIR}/os-release" PROC_UPTIME="${CASE_DIR}/uptime" \
+        REBOOT_REQUIRED_FILE="${CASE_DIR}/reboot-required" \
         "${BASH_BIN}" "${CHECK_SH}" >"${CASE_DIR}/result.json" 2>"${CASE_DIR}/stderr.txt"
 }
 
@@ -96,12 +105,14 @@ PY
     fi
 }
 
-SCHEMA='isinstance(d.get("version"), int) and d["version"] > 0 and isinstance(d.get("timestamp"), str) and isinstance(d.get("hostname"), str) and isinstance(d["issues"], list) and "suggestions" not in d and all({"type","severity","message","advice"} <= set(i) for i in d["issues"]) and set(d["coverage"]) == {"journal","docker","systemd"} and all(v in ("ok","denied","absent") for v in d["coverage"].values())'
+SCHEMA='isinstance(d.get("version"), int) and d["version"] > 0 and isinstance(d.get("timestamp"), str) and isinstance(d.get("hostname"), str) and isinstance(d["issues"], list) and "suggestions" not in d and all({"type","severity","message","advice"} <= set(i) for i in d["issues"]) and isinstance(d.get("system"), dict) and set(d["coverage"]) == {"journal","docker","systemd","updates"} and all(v in ("ok","denied","absent") for v in d["coverage"].values())'
 
 new_case healthy; run_check
 assert_py "healthy: valid schema" "${SCHEMA}"
 assert_py "healthy: no issues" 'd["issues"] == []'
-assert_py "healthy: everything readable" 'd["coverage"] == {"journal": "ok", "docker": "ok", "systemd": "ok"}'
+assert_py "healthy: core coverage readable" 'd["coverage"]["journal"] == "ok" and d["coverage"]["docker"] == "ok" and d["coverage"]["systemd"] == "ok"'
+assert_py "healthy: system facts present" '"Ubuntu" in d["system"]["os"] and d["system"]["uptime_seconds"] == 3600'
+assert_py "healthy: apt absent without real apt" 'd["coverage"]["updates"] == "ok"'
 
 new_case full_disk
 cat >"${CASE_DIR}/df.out" <<'EOF'
@@ -215,6 +226,18 @@ Filesystem      Size  Used Avail Use% Mounted on
 EOF
 run_check
 assert_py "snap loop mount at 100% must not raise a disk alert" 'd["issues"] == []'
+
+new_case reboot_and_security_updates
+touch "${CASE_DIR}/reboot-required"
+cat >"${CASE_DIR}/apt-get.out" <<'EOF'
+Inst bash [5.2-1] (5.2-2 Ubuntu1.1)
+Inst openssl [3.0.2-1] (3.0.2-2ubuntu1-security)
+Inst curl [8.5.0-1] (8.5.0-2ubuntu1)
+EOF
+run_check
+assert_py "reboot: high system issue" '("system", "high") in [(i["type"], i["severity"]) for i in d["issues"]]'
+assert_py "security updates: medium system issue" 'any(i["type"] == "system" and i["severity"] == "medium" and "security" in i["message"] for i in d["issues"])'
+assert_py "system json reboot flag" 'd["system"]["reboot_required"] is True and d["system"]["updates_security"] >= 1'
 
 new_case hostile_mount_name
 cat >"${CASE_DIR}/df.out" <<'EOF'

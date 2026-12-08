@@ -2,43 +2,45 @@ package dev.stackward.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.stackward.R
 import dev.stackward.ui.security.BiometricGate
+import dev.stackward.ui.theme.DcCard
+import dev.stackward.ui.theme.DcConfirmDialog
+import dev.stackward.ui.theme.DcDangerButton
+import dev.stackward.ui.theme.DcDangerCard
+import dev.stackward.ui.theme.DcDangerOutlinedButton
+import dev.stackward.ui.theme.DcDesign
+import dev.stackward.ui.theme.DcLabeledValue
+import dev.stackward.ui.theme.DcOutlinedButton
+import dev.stackward.ui.theme.LocalDcPalette
+import dev.stackward.ui.theme.StackwardColor
+import dev.stackward.ui.theme.StackwardScreenScaffold
 import dev.stackward.util.findFragmentActivity
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -53,6 +55,7 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val dc = LocalDcPalette.current
     val biometricGate = remember(context) {
         BiometricGate(context.findFragmentActivity())
     }
@@ -75,79 +78,58 @@ fun SettingsScreen(
     }
 
     if (uiState.showRotateConfirm) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissRotateConfirm,
-            title = { Text(stringResource(R.string.settings_rotate_title)) },
-            text = {
-                Text(stringResource(R.string.settings_rotate_body))
+        DcConfirmDialog(
+            title = stringResource(R.string.settings_rotate_title),
+            body = stringResource(R.string.settings_rotate_body),
+            confirmLabel = stringResource(R.string.settings_rotate_confirm),
+            cancelLabel = stringResource(R.string.action_cancel),
+            onConfirm = {
+                viewModel.dismissRotateConfirm()
+                viewModel.launchRotateWithBiometric(biometricGate)
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.dismissRotateConfirm()
-                        viewModel.launchRotateWithBiometric(biometricGate)
-                    },
-                    enabled = !uiState.isBusy,
-                ) {
-                    Text(stringResource(R.string.settings_rotate_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissRotateConfirm) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = viewModel::dismissRotateConfirm,
         )
     }
 
     if (uiState.showPanicConfirm) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissPanicConfirm,
-            title = { Text(stringResource(R.string.settings_panic_title)) },
-            text = {
-                Text(stringResource(R.string.settings_panic_body))
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.dismissPanicConfirm()
-                        viewModel.launchPanicWithBiometric(biometricGate, onPanicRevoked) {
-                            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                            panicExportLauncher.launch("stackward-audit-$stamp.json")
-                        }
-                    },
-                    enabled = !uiState.isBusy,
-                ) {
-                    Text(stringResource(R.string.settings_panic_confirm))
+        DcConfirmDialog(
+            title = stringResource(R.string.settings_panic_title),
+            body = stringResource(R.string.settings_panic_body),
+            confirmLabel = stringResource(R.string.settings_panic_confirm),
+            cancelLabel = stringResource(R.string.action_cancel),
+            destructiveConfirm = true,
+            onConfirm = {
+                viewModel.dismissPanicConfirm()
+                viewModel.launchPanicWithBiometric(biometricGate, onPanicRevoked) {
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                    panicExportLauncher.launch("stackward-audit-$stamp.json")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissPanicConfirm) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = viewModel::dismissPanicConfirm,
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
+    StackwardScreenScaffold(
+        title = {
+            Text(
+                stringResource(R.string.settings_title),
+                fontSize = DcDesign.TitleBarFontSize,
+                fontWeight = DcDesign.TitleBarFontWeight,
             )
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+            }
         },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (uiState.isBusy) {
                 Row(
@@ -157,6 +139,8 @@ fun SettingsScreen(
                     CircularProgressIndicator()
                 }
             }
+
+            KeyProtectionCard(uiState = uiState)
 
             ConnectionCard(uiState = uiState)
 
@@ -175,43 +159,111 @@ fun SettingsScreen(
             )
 
             uiState.statusMessage?.let { message ->
-                Text(message, color = MaterialTheme.colorScheme.primary)
+                Text(message, fontSize = 14.sp, color = dc.primary)
             }
             uiState.error?.let { error ->
-                Text(error, color = MaterialTheme.colorScheme.error)
+                Text(error, fontSize = 14.sp, color = dc.errorText)
             }
         }
     }
 }
 
 @Composable
-private fun ConnectionCard(uiState: SettingsUiState) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.settings_connection_title), style = MaterialTheme.typography.titleSmall)
-            if (uiState.profileHost == null) {
-                Text(stringResource(R.string.settings_no_server))
-                return@Column
-            }
-            Text("${uiState.profileHost}:${uiState.profilePort}")
-            uiState.jumpHost?.let { jump ->
-                Text(stringResource(R.string.settings_jump_host, jump), style = MaterialTheme.typography.bodySmall)
-            }
-            uiState.lastSuccessLabel?.let {
-                Text(stringResource(R.string.settings_last_success, it), style = MaterialTheme.typography.bodySmall)
-            }
-            uiState.lastFailureLabel?.let {
-                Text(stringResource(R.string.settings_last_failure, it), style = MaterialTheme.typography.bodySmall)
-            }
-            uiState.lastError?.let {
-                Text(stringResource(R.string.settings_last_error, it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-            }
+private fun KeyProtectionCard(uiState: SettingsUiState) {
+    val dc = LocalDcPalette.current
+    DcCard {
+        Text(
+            stringResource(R.string.settings_key_title),
+            fontSize = 16.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Medium,
+            color = dc.onSurface,
+        )
+        Text(
+            text = if (uiState.sshKeyUsesFingerprint) {
+                stringResource(R.string.settings_key_fingerprint)
+            } else {
+                stringResource(R.string.settings_key_password)
+            },
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            color = dc.onSurface,
+        )
+        if (!uiState.sshKeyUsesFingerprint && uiState.deviceSupportsFingerprintKey) {
             Text(
-                stringResource(R.string.settings_retry_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(R.string.settings_key_password_fingerprint_available),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = dc.onSurfaceMuted,
             )
         }
+        if (!uiState.sshKeyUsesFingerprint) {
+            Text(
+                stringResource(R.string.settings_key_password_hint),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = dc.onSurfaceMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectionCard(uiState: SettingsUiState) {
+    val dc = LocalDcPalette.current
+    DcCard {
+        Text(
+            stringResource(R.string.settings_connection_title),
+            fontSize = 16.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Medium,
+            color = dc.onSurface,
+        )
+        if (uiState.profileHost == null) {
+            Text(
+                stringResource(R.string.settings_no_server),
+                fontSize = 15.sp,
+                color = dc.onSurfaceMuted,
+            )
+            return@DcCard
+        }
+        DcLabeledValue(
+            label = stringResource(R.string.onb_host),
+            value = "${uiState.profileHost}:${uiState.profilePort}",
+        )
+        uiState.jumpHost?.let { jump ->
+            DcLabeledValue(
+                label = stringResource(R.string.onb_jump_host),
+                value = jump,
+            )
+        }
+        uiState.lastSuccessLabel?.let {
+            Text(
+                stringResource(R.string.settings_last_success, it),
+                fontSize = 14.sp,
+                color = dc.onSurface,
+            )
+        }
+        uiState.lastFailureLabel?.let {
+            Text(
+                stringResource(R.string.settings_last_failure, it),
+                fontSize = 14.sp,
+                color = dc.onSurface,
+            )
+        }
+        uiState.lastError?.let {
+            Text(
+                stringResource(R.string.settings_last_error, it),
+                fontSize = 14.sp,
+                color = dc.errorText,
+            )
+        }
+        Text(
+            stringResource(R.string.settings_retry_note),
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = dc.onSurfaceMuted,
+        )
     }
 }
 
@@ -220,13 +272,23 @@ private fun AuditCard(
     entryCount: Int,
     onExport: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.settings_audit_title), style = MaterialTheme.typography.titleSmall)
-            Text(LocalContext.current.resources.getQuantityString(R.plurals.settings_audit_entries, entryCount, entryCount))
-            Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.settings_audit_export))
-            }
+    val dc = LocalDcPalette.current
+    DcCard {
+        Text(
+            stringResource(R.string.settings_audit_title),
+            fontSize = 16.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Medium,
+            color = dc.onSurface,
+        )
+        Text(
+            LocalContext.current.resources.getQuantityString(R.plurals.settings_audit_entries, entryCount, entryCount),
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            color = dc.onSurface,
+        )
+        DcOutlinedButton(onClick = onExport) {
+            Text(stringResource(R.string.settings_audit_export), fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -237,18 +299,28 @@ private fun SecurityActionsCard(
     onPanic: () -> Unit,
     enabled: Boolean,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.settings_credentials_title), style = MaterialTheme.typography.titleSmall)
-            OutlinedButton(onClick = onRotate, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.settings_rotate_button))
-            }
-            Button(onClick = onPanic, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.settings_panic_button))
-            }
+    val dc = LocalDcPalette.current
+    val dark = isSystemInDarkTheme()
+    val bodyColor = if (dark) StackwardColor.ErrorOnDark else StackwardColor.OnErrorContainer
+    DcDangerCard {
+        Text(
+            stringResource(R.string.settings_credentials_title),
+            fontSize = 16.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Medium,
+            color = dc.onSurface,
+        )
+        Text(
+            stringResource(R.string.settings_rotate_body),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            color = bodyColor,
+        )
+        DcDangerOutlinedButton(onClick = onRotate, enabled = enabled) {
+            Text(stringResource(R.string.settings_rotate_button), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+        DcDangerButton(onClick = onPanic, enabled = enabled) {
+            Text(stringResource(R.string.settings_panic_button), fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

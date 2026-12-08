@@ -8,6 +8,7 @@ import dev.stackward.BuildConfig
 import dev.stackward.R
 import dev.stackward.StackwardApplication
 import dev.stackward.crypto.SessionSecretVault
+import dev.stackward.crypto.generateKeypairWithPasswordPrompt
 import dev.stackward.onboarding.BootstrapAuthMethod
 import dev.stackward.onboarding.BootstrapLogin
 import dev.stackward.onboarding.BootstrapResult
@@ -17,6 +18,8 @@ import dev.stackward.onboarding.ServerProfile
 import dev.stackward.permissions.AuditEntry
 import dev.stackward.permissions.PermissionTier
 import dev.stackward.ui.security.BiometricGate
+import dev.stackward.ui.security.humanizeCheckFailure
+import dev.stackward.ui.security.prepareHostUnlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -285,22 +288,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             Log.i(TAG, "generateSshKey: start")
             try {
                 // Phones that cannot make a biometric-bound key get a password-sealed key (PRD Q2).
-                val password = if (keyManager.needsPasswordForNewKey()) {
-                    container.appUnlock.askNewPassword() ?: run {
-                        _uiState.update { it.copy(isGeneratingKey = false, message = str(R.string.unlock_cancelled)) }
-                        return@launch
-                    }
-                } else {
-                    null
-                }
                 val publicKey = withContext(Dispatchers.IO) {
-                    try {
-                        keyManager.generateKeypair(password = password)
-                    } finally {
-                        password?.fill('\u0000')
-                    }
+                    keyManager.generateKeypairWithPasswordPrompt(container.appUnlock)
+                        ?: run {
+                            _uiState.update { it.copy(isGeneratingKey = false, message = str(R.string.unlock_cancelled)) }
+                            return@withContext null
+                        }
                     keyManager.getPublicKeyOpenSSH()
-                }
+                } ?: return@launch
                 Log.i(TAG, "generateSshKey: ok hardware=${keyManager.usesHardwareKeystore()}")
                 val fillsPrivateKeyLogin =
                     _uiState.value.authMethod == BootstrapAuthMethod.PRIVATE_KEY &&
@@ -441,8 +436,14 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
         viewModelScope.launch {
             // The new key must be authorized before the verify step signs with it.
-            if (!container.appUnlock.ensureUnlocked(gate, str(R.string.unlock_title), str(R.string.unlock_subtitle))) {
-                _uiState.update { it.copy(error = str(R.string.unlock_cancelled)) }
+            prepareHostUnlock(
+                container = container,
+                gate = gate,
+                appUnlock = container.appUnlock,
+                keyManager = keyManager,
+                str = ::str,
+            )?.let { message ->
+                _uiState.update { it.copy(error = message) }
                 return@launch
             }
             _uiState.update {
@@ -478,7 +479,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                     it.copy(
                         isProvisioning = false,
                         step = ProvisionStep.INPUT,
-                        error = error.message ?: str(R.string.msg_setup_failed),
+                        error = error.message?.let { humanizeCheckFailure(it, ::str) }
+                            ?: str(R.string.msg_setup_failed),
                     )
                 }
             }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ~/.stackward/check.sh — host anomaly detection for Stackward
-# stackward-check-version: 2
+# stackward-check-version: 3
 #
 # Bump the version above whenever this file changes: the app compares it with the
 # `version` this script reports and re-installs the bundled copy when it is newer.
@@ -17,6 +17,7 @@ set -uo pipefail
 
 CHECK_VERSION=$(sed -n 's/^# stackward-check-version: *//p' "$0" 2>/dev/null | head -1)
 CHECK_VERSION=${CHECK_VERSION//[!0-9]/}
+CHECK_VERSION=${CHECK_VERSION//$'\r'/}
 : "${CHECK_VERSION:=0}"
 
 : "${SYSTEMD_JOURNAL_LINES:=100}"
@@ -26,6 +27,18 @@ CHECK_VERSION=${CHECK_VERSION//[!0-9]/}
 : "${MEM_WARNING_PCT:=80}"
 : "${PROC_MEMINFO:=/proc/meminfo}"   # overridable for tests
 : "${SSHD_CONFIG:=/etc/ssh/sshd_config}"  # overridable for tests
+: "${OS_RELEASE:=/etc/os-release}"
+: "${PROC_UPTIME:=/proc/uptime}"
+: "${REBOOT_REQUIRED_FILE:=/var/run/reboot-required}"
+
+# Populated by gather_system_facts() for JSON output and system issues.
+SYS_OS=""
+SYS_KERNEL=""
+SYS_UPTIME_SEC=""
+SYS_REBOOT=false
+SYS_UPD_TOTAL=0
+SYS_UPD_SECURITY=0
+SYS_UPDATES_COV=absent
 
 # Escapes a string for use inside a JSON string literal: backslash, quote, and
 # control characters (tab, CR) that would otherwise corrupt the document.
@@ -126,10 +139,80 @@ detect_log_errors() {
     fi
 }
 
+gather_system_facts() {
+    SYS_OS=""
+    SYS_KERNEL=""
+    SYS_UPTIME_SEC=""
+    SYS_REBOOT=false
+    SYS_UPD_TOTAL=0
+    SYS_UPD_SECURITY=0
+    SYS_UPDATES_COV=absent
+
+    if [[ -f "${OS_RELEASE}" ]]; then
+        # shellcheck disable=SC1090
+        source "${OS_RELEASE}"
+        SYS_OS="${PRETTY_NAME:-${NAME:-}}"
+        if [[ -n "${VERSION_ID:-}" && -n "${SYS_OS}" && "${SYS_OS}" != *"${VERSION_ID}"* ]]; then
+            SYS_OS="${SYS_OS} ${VERSION_ID}"
+        fi
+    fi
+    SYS_KERNEL=$(uname -r 2>/dev/null || true)
+
+    if [[ -f "${PROC_UPTIME}" ]]; then
+        local up
+        up=$(awk '{print int($1)}' "${PROC_UPTIME}" 2>/dev/null || true)
+        [[ -n "${up}" ]] && SYS_UPTIME_SEC="${up}"
+    fi
+
+    [[ -f "${REBOOT_REQUIRED_FILE}" ]] && SYS_REBOOT=true
+
+    if command -v apt-get &>/dev/null; then
+        local sim
+        if sim=$(apt-get -s upgrade 2>/dev/null); then
+            SYS_UPDATES_COV=ok
+            SYS_UPD_TOTAL=$(printf '%s\n' "${sim}" | grep -c '^Inst' 2>/dev/null || echo 0)
+            SYS_UPD_SECURITY=$(printf '%s\n' "${sim}" | grep -ci 'security' 2>/dev/null || echo 0)
+            SYS_UPD_TOTAL=${SYS_UPD_TOTAL//[!0-9]/}
+            SYS_UPD_SECURITY=${SYS_UPD_SECURITY//[!0-9]/}
+            : "${SYS_UPD_TOTAL:=0}"
+            : "${SYS_UPD_SECURITY:=0}"
+        else
+            SYS_UPDATES_COV=denied
+        fi
+    fi
+}
+
+detect_system_issues() {
+    if [[ "${SYS_REBOOT}" == true ]]; then
+        echo "  { \"type\": \"system\", \"severity\": \"high\", \"message\": \"Reboot required\", \"advice\": \"Reboot when you can; kernel or libc updates often need it.\" }"
+    fi
+    if [[ "${SYS_UPDATES_COV}" == ok && "${SYS_UPD_SECURITY}" -gt 0 ]]; then
+        echo "  { \"type\": \"system\", \"severity\": \"medium\", \"message\": \"${SYS_UPD_SECURITY} security update(s) pending\", \"advice\": \"Install updates on the host when ready (manual; Stackward does not run apt).\" }"
+    fi
+}
+
+print_system_json() {
+    echo "  \"system\": {"
+    printf '    "os": "%s",\n' "$(json_escape "${SYS_OS}")"
+    printf '    "kernel": "%s",\n' "$(json_escape "${SYS_KERNEL}")"
+    if [[ -n "${SYS_UPTIME_SEC}" ]]; then
+        printf '    "uptime_seconds": %s,\n' "${SYS_UPTIME_SEC}"
+    fi
+    printf '    "reboot_required": %s' "$([ "${SYS_REBOOT}" = true ] && echo true || echo false)"
+    if [[ "${SYS_UPDATES_COV}" == ok ]]; then
+        printf ',\n    "updates_total": %s,\n' "${SYS_UPD_TOTAL}"
+        printf '    "updates_security": %s\n' "${SYS_UPD_SECURITY}"
+    else
+        printf '\n'
+    fi
+    echo "  },"
+}
+
 # Reports which data sources could actually be read, so a check that was blind
 # says so instead of looking like "no issues". Values: ok | denied | absent.
 detect_coverage() {
-    local journal docker systemd out
+    local journal docker systemd out updates
+    updates="${SYS_UPDATES_COV}"
     if ! command -v journalctl &>/dev/null; then
         journal=absent
     else
@@ -146,12 +229,13 @@ detect_coverage() {
     else
         systemctl list-units --no-pager --plain --no-legend >/dev/null 2>&1 && systemd=ok || systemd=denied
     fi
-    echo "  \"coverage\": { \"journal\": \"$journal\", \"docker\": \"$docker\", \"systemd\": \"$systemd\" }"
+    echo "  \"coverage\": { \"journal\": \"$journal\", \"docker\": \"$docker\", \"systemd\": \"$systemd\", \"updates\": \"$updates\" }"
 }
 
 # Main
 main() {
     local timestamp hostname
+    gather_system_facts
     timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
     hostname=$(hostname -f 2>/dev/null || hostname)
     hostname=$(json_escape "$hostname")
@@ -170,9 +254,11 @@ main() {
             detect_service_issues
             detect_security_issues
             detect_log_errors
+            detect_system_issues
         } | sed '$!s/$/,/'
 
         echo "  ],"
+        print_system_json
         detect_coverage
         echo "}"
     }
