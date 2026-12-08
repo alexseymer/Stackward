@@ -14,6 +14,7 @@ exists is not accepted code.
 - This document says *how we decide it does*: scenarios with measurable pass criteria.
 - [USER_STORIES.md](USER_STORIES.md) keeps the per-story detail and the **Built** status.
   Where the two disagree on whether something works, this document wins.
+- **[ACCEPTANCE_QUICK_RUN.md](ACCEPTANCE_QUICK_RUN.md)** — step-by-step Pixel session (~45 min) after a dogfood build; start here for [#85](https://github.com/alexseymer/Stackward/issues/85) / INV-2b.
 
 ## 1. How to read and update this document
 
