@@ -26,7 +26,7 @@ object CheckBriefingText {
             CheckBriefing.Verdict.ALL_CLEAR ->
                 res.getString(R.string.briefing_headline_clean)
             CheckBriefing.Verdict.INCOMPLETE_COVERAGE ->
-                res.getString(R.string.briefing_headline_partial, model.blindSpotCount)
+                res.getString(R.string.briefing_headline_partial)
             CheckBriefing.Verdict.NEEDS_ATTENTION ->
                 res.getQuantityString(
                     R.plurals.briefing_headline_issues,
