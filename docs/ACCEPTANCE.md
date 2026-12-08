@@ -54,7 +54,7 @@ promises the app makes; most of them are currently untested.
 |---|---|---|---|---|
 | **INV-1** | **Nothing leaves the device.** *Given* the phone is behind the observer, *when* I onboard, run checks, run check all, and rotate the key, *then* … | The only destinations contacted are the test hosts/bastion (and DNS for their names). No analytics, no cloud endpoints. | ✅ (no model download, no network code besides SSH) | ⬜ |
 | **INV-2** | **No SSH without me present.** *Given* auto-polling was enabled in an older build and I upgrade, *when* the app is closed and the phone locked for 24 h, *then* … | Zero `stackward-agent` logins in the hosts' `auth.log` for the whole period; `adb shell dumpsys jobscheduler` lists no Stackward jobs; no notification posted. | ⚠️ (workers removed in #119 and old jobs cancelled once on upgrade; device ⬜) | ⬜ |
-| **INV-2b** | **Every session follows a biometric prompt.** *When* I tap "Check now" or "Check all", *then* … | A strong-biometric prompt appears before the first SSH connection; one prompt covers "Check all" and any check within the 60 s unlock window (PRD Q1); after the window, the next check prompts again. Cancelling opens no connection (no `auth.log` entry); logcat shows the prompt before the connect. | ⚠️ (60 s unlock window — #131; device ⬜, [#85](https://github.com/alexseymer/Stackward/issues/85)) | ⬜ |
+| **INV-2b** | **Every session follows a biometric prompt.** *When* I tap "Check now" or "Check all", *then* … | A strong-biometric prompt appears before the first SSH connection; one prompt covers "Check all" and any check within the 60 s unlock window (PRD Q1); after the window, the next check prompts again. Cancelling opens no connection (no `auth.log` entry); logcat shows the prompt before the connect. | ✅ (60 s unlock — #131) | ✅ (2026-12-08, build 29 — [#85](https://github.com/alexseymer/Stackward/issues/85)) |
 | **INV-3** | **Read-only.** *Given* a host with auditd (or `strace -f` on `sshd` children) recording commands and file changes, *when* I onboard, run several checks, rotate the key and use panic revoke, *then* … | The only commands executed are `bash ~/.stackward/check.sh`, the onboarding/login-probe steps, and the key install/rotation/revoke steps. No file changes beyond `~/.stackward/check.sh` and `authorized_keys`. A `check.sh` edited to print a command as `advice`, or to claim anything else, causes nothing to run on the host. | ✅ (no code path executes host text; no sudo helpers — #118, #126) | ⬜ |
 
 ## 4. Core flow
@@ -96,7 +96,7 @@ thing that is wrong.
 | **FAIL-2** | **Stale result.** *Given* a host last checked more than 24 h ago, *then* … | The row visibly says the result is stale, with its age. | ✅ (24 h staleness — #121) | ⬜ |
 | **FAIL-3** | **Key rejected.** *Given* the host removed the app's key, *when* I check, *then* … | A clear "authentication failed" state with the next step. No retry storm. | ⚠️ | ⬜ |
 | **FAIL-4** | **`check.sh` missing or broken.** *Given* the script is deleted, or prints invalid JSON, *then* … | A specific message ("not installed", "invalid output") and the remedy. No crash. | ✅ (missing script triggers install; invalid output reported — #122) | ⬜ |
-| **FAIL-5** | **Biometric cancelled or unavailable.** *When* I cancel the prompt, or the biometric is removed from the phone, *then* … | Nothing runs; the message explains what happened; the app stays usable. | ✅ (#131; device ⬜) | ⬜ |
+| **FAIL-5** | **Biometric cancelled or unavailable.** *When* I cancel the prompt, or the biometric is removed from the phone, *then* … | Nothing runs; the message explains what happened; the app stays usable. | ✅ (#131) | ✅ (2026-12-08, build 29 — cancel path, Block A2) |
 | **FAIL-6** | **Phone without a biometric-bound key.** *Given* the second phone, *when* I onboard, *then* … | The key is created sealed under a password (min. 10 characters); every check session asks for it; a wrong password is rejected and 5 wrong attempts stop. Never a silent weaker mode. | ✅ (`PasswordKeyCrypto`, `AppUnlock.MAX_PASSWORD_ATTEMPTS` — #131; device ⬜) | ⬜ |
 
 ## 6. Security and recovery
@@ -128,7 +128,11 @@ as its latest row; a failing row reopens it.
 
 | Date | Scenario | Result | Build | Phone / Android | Host | Notes / evidence |
 |---|---|---|---|---|---|---|
-| — | — | — | — | — | — | Nothing has been verified on a device yet. |
+| 2026-12-08 | (smoke) | Pass | 0.5.29-dogfood (29) | Pixel (author) | Author LAN host(s) | Block B3: Systeminfo-Karte + regelbasierte Zusammenfassung OK (kein formales ACCEPTANCE-ID). |
+| 2026-12-08 | INV-2b | Pass | 0.5.29-dogfood (29) | Pixel (author) | Author LAN host(s) | ACCEPTANCE_QUICK_RUN Block A: A1 prompt before check OK; A3 second check within 60 s no second prompt, after 60 s prompt again. |
+| 2026-12-08 | FAIL-5 | Pass | 0.5.29-dogfood (29) | Pixel (author) | — | Block A2: biometric cancelled → no check, clear message, app usable. |
+| 2026-12-08 | CHK-1 | Skip | 0.5.29-dogfood (29) | Pixel (author) | — | Block B1: kein Host im Setup „gesund/grün ohne Issues“ — Szenario später nachholen. |
+| 2026-12-08 | CHK-5 | Skip | 0.5.29-dogfood (29) | Pixel (author) | — | Block B2: nicht ausgeführt (kein Host mit absichtlich eingeschränktem Agent); siehe Erklärung unten / Quick-Run. |
 
 ## 10. v1 release gate
 
@@ -150,7 +154,7 @@ Open issues that still need a device run before they can close:
 
 | Issue | Scenarios it must satisfy |
 |---|---|
-| [#85](https://github.com/alexseymer/Stackward/issues/85) Biometric unlock before SSH (built in #131) | INV-2b, FAIL-5, FAIL-6, CHK-3 |
+| [#85](https://github.com/alexseymer/Stackward/issues/85) Biometric unlock before SSH — **device verified 2026-12-08 (build 29)** for INV-2b / FAIL-5; CHK-3 formal 10-run still open | INV-2b ✅, FAIL-5 ✅, FAIL-6, CHK-3 |
 | [#100](https://github.com/alexseymer/Stackward/issues/100) Localization and accessibility (TalkBack, 200% font) | Q-4 |
 
 Closed, code built, scenarios still unverified: #86 (INV-2), #87 (ONB-1), #88 (CHK-5), #89 (CHK-1, CHK-6),
