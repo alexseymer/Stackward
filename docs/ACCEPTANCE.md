@@ -128,6 +128,8 @@ as its latest row; a failing row reopens it.
 
 | Date | Scenario | Result | Build | Phone / Android | Host | Notes / evidence |
 |---|---|---|---|---|---|---|
+| 2026-12-09 | (smoke) | Pass | 0.5.30-dogfood (30) | Pixel 8 (author) | Author LAN host(s) | `check.sh` v4; Issues sichtbar; keine Sektion „Blinde Flecken“ → volle Abdeckung angenommen. Systeminfo + Zusammenfassung nicht separat notiert. |
+| 2026-12-09 | CHK-5 | Partial | 0.5.30-dogfood (30) | Pixel 8 (author) | Author LAN host(s) | Mit Issues kein falsches „alles grün“; kein Abschnitt Blinde Flecken (coverage vermutlich voll). Negativfall (eingeschränkter Agent) weiterhin offen. |
 | 2026-12-08 | (smoke) | Pass | 0.5.29-dogfood (29) | Pixel (author) | Author LAN host(s) | Block B3: Systeminfo-Karte + regelbasierte Zusammenfassung OK (kein formales ACCEPTANCE-ID). |
 | 2026-12-08 | INV-2b | Pass | 0.5.29-dogfood (29) | Pixel (author) | Author LAN host(s) | ACCEPTANCE_QUICK_RUN Block A: A1 prompt before check OK; A3 second check within 60 s no second prompt, after 60 s prompt again. |
 | 2026-12-08 | FAIL-5 | Pass | 0.5.29-dogfood (29) | Pixel (author) | — | Block A2: biometric cancelled → no check, clear message, app usable. |
