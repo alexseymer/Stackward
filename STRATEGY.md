@@ -74,6 +74,14 @@ An installable Android APK that:
 
 ## Audience
 
+> **ICP revised 2026-12-18:** the authoritative ICP is now [PRD §4](PRD.md#4-users).
+> In short, it is a solo operator of their own Linux hosts who wants a read-only
+> Android check (fingerprint → answer in under 10 s, SSH key in the Keystore,
+> read-only `check.sh` on the host) and no app that can change the host.
+> Direct alternative: Meows – SSH Monitor (agentless SSH plus terminal and Docker
+> control, more features). Different approach: homebutler (CLI/MCP over SSH).
+> Watchlist: nodevigil. The text below shows the audience before 2026-11-12.
+
 **Primary:** Solo homelab operators (Linux / Proxmox / Docker, typically a handful to a few dozen hosts), who want a low-friction triage path from their phone.
 
 **Secondary:** No small-business operator story in v1. No team story. README clarifies MIT license and "not ready for contribution."
