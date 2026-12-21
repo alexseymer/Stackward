@@ -243,7 +243,7 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
