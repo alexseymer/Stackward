@@ -43,4 +43,22 @@ if ! diff -u "${APP_ASSET}" "${CHECK_SH}" > /tmp/check_sh_asset.diff; then
     exit 1
 fi
 
+INVENTORY_SH="${SCRIPT_DIR}/inventory.sh"
+APP_INVENTORY="${SCRIPT_DIR}/../app/src/main/assets/inventory.sh"
+if [[ ! -f "${INVENTORY_SH}" ]]; then
+    echo "ERROR: missing ${INVENTORY_SH}" >&2
+    exit 1
+fi
+if [[ ! -f "${APP_INVENTORY}" ]]; then
+    echo "ERROR: missing ${APP_INVENTORY}" >&2
+    exit 1
+fi
+if ! diff -u "${APP_INVENTORY}" "${INVENTORY_SH}" > /tmp/inventory_sh_asset.diff; then
+    echo "ERROR: scripts/inventory.sh and the app asset app/src/main/assets/inventory.sh have drifted:" >&2
+    cat /tmp/inventory_sh_asset.diff >&2
+    echo "Fix: cp scripts/inventory.sh app/src/main/assets/inventory.sh" >&2
+    exit 1
+fi
+
 echo "OK: check.sh, its embedded copy in bootstrap_linux.sh, and the app asset match."
+echo "OK: inventory.sh and the app asset match."
