@@ -66,6 +66,98 @@
     <string name="gap_denied">%1$s nicht lesbar</string>
     <string name="gap_unknown">%1$s: Abdeckung unbekannt (altes check.sh)</string>
 
+    <!-- Vulnerabilities (D12) -->
+    <string name="vuln_section_title">Schwachstellen</string>
+    <string name="vuln_update_inventory">Inventar aktualisieren</string>
+    <string name="vuln_update_feeds">Schwachstellendaten aktualisieren</string>
+    <string name="vuln_no_inventory">Noch kein Inventar – aktualisiere das Inventar, um diesen Host zu scannen.</string>
+    <string name="vuln_never_scanned">Inventar gespeichert – noch nicht gescannt.</string>
+    <string name="vuln_no_feed">Noch keine Schwachstellendaten für diese Distribution.</string>
+    <string name="vuln_unsupported">Diese Distribution ist nicht abgedeckt: %1$s</string>
+    <string name="vuln_no_packages">Das Paketinventar fehlt oder ist unvollständig.</string>
+    <string name="vuln_none_known">Keine bekannten CVEs in den abgedeckten Paketen</string>
+    <string name="vuln_inventory_age">Inventar: %1$s</string>
+    <string name="vuln_feed_date">Feed: %1$s</string>
+    <string name="vuln_feed_unknown">Feed: noch nicht heruntergeladen</string>
+    <string name="vuln_kev_count">Bekannt ausgenutzt: %1$d</string>
+    <string name="vuln_filter_all">Alle</string>
+    <string name="vuln_filter_fix">Fix verfügbar</string>
+    <string name="vuln_filter_kev">Bekannt ausgenutzt</string>
+    <string name="vuln_band_critical">Kritisch</string>
+    <string name="vuln_band_high">Hoch</string>
+    <string name="vuln_band_medium">Mittel</string>
+    <string name="vuln_band_low">Niedrig</string>
+    <string name="vuln_band_unscored">Ohne Bewertung</string>
+    <string name="vuln_known_exploited">Bekannt ausgenutzt</string>
+    <string name="vuln_no_fix">noch kein Fix</string>
+    <string name="vuln_fixed_version">Behoben: %1$s</string>
+    <string name="vuln_source_package">Quelle: %1$s</string>
+    <string name="vuln_installed_version">Installiert: %1$s</string>
+    <string name="vuln_filter_empty">Keine Funde passen zu diesem Filter.</string>
+    <string name="vuln_notice_feed_incomplete">Der Schwachstellen-Feed ist unvollständig.</string>
+    <string name="vuln_notice_feed_stale">Der Schwachstellen-Feed ist älter als 3 Tage.</string>
+    <string name="vuln_notice_inventory_stale">Das Inventar ist älter als 7 Tage.</string>
+    <string name="vuln_notice_reboot_pending">Ein neuerer Kernel ist installiert als der laufende.</string>
+    <string name="vuln_notice_kernel_not_covered">Der laufende Kernel ist nicht abgedeckt.</string>
+    <string name="vuln_notice_third_party">Einige Pakete aus anderen Repositories sind nicht abgedeckt.</string>
+    <string name="vuln_updating_inventory">Inventar wird aktualisiert…</string>
+    <string name="vuln_feed_step_debian">Debian-Daten werden geladen…</string>
+    <string name="vuln_feed_step_kev">Liste bekannt ausgenutzter Lücken wird geladen…</string>
+    <string name="vuln_feed_step_nvd">Schweregrade werden geladen…</string>
+    <string name="vuln_feed_step_scan">Hosts werden gescannt…</string>
+    <string name="vuln_needs_inventory">Zuerst wird ein Inventar benötigt, bevor Schwachstellendaten geladen werden können.</string>
+    <string name="vuln_metered_title">Über ein getaktetes Netz laden?</string>
+    <string name="vuln_metered_body">Dieses Netz ist getaktet. Debian umfasst beim ersten Laden etwa 92 MB plus bis zu etwa 300 MB Bewertungsdateien; spätere Updates sind deutlich kleiner. Trotzdem laden?</string>
+    <string name="vuln_metered_confirm">Laden</string>
+    <string name="vuln_dashboard_no_inventory">Kein Inventar</string>
+    <string name="vuln_dashboard_never_scanned">Nicht gescannt</string>
+    <string name="vuln_dashboard_unsupported">Distribution nicht abgedeckt</string>
+    <string name="vuln_dashboard_no_feed">Keine Schwachstellendaten</string>
+    <string name="vuln_dashboard_no_packages">Paketliste fehlt</string>
+    <string name="vuln_dashboard_none">Keine bekannten CVEs in den abgedeckten Paketen</string>
+    <string name="vuln_update_failed">Die letzte Aktualisierung war unvollständig. Details stehen in den Einstellungen.</string>
+    <string name="vuln_dashboard_incomplete">Daten unvollständig</string>
+    <string name="vuln_dashboard_outdated">Daten veraltet</string>
+    <string name="vuln_dashboard_kev">bekannt ausgenutzt</string>
+    <plurals name="vuln_count_critical">
+        <item quantity="one">%d kritisch</item>
+        <item quantity="other">%d kritisch</item>
+    </plurals>
+    <plurals name="vuln_count_high">
+        <item quantity="one">%d hoch</item>
+        <item quantity="other">%d hoch</item>
+    </plurals>
+    <plurals name="vuln_count_medium">
+        <item quantity="one">%d mittel</item>
+        <item quantity="other">%d mittel</item>
+    </plurals>
+    <plurals name="vuln_count_low">
+        <item quantity="one">%d niedrig</item>
+        <item quantity="other">%d niedrig</item>
+    </plurals>
+    <plurals name="vuln_count_unscored">
+        <item quantity="one">%d ohne Bewertung</item>
+        <item quantity="other">%d ohne Bewertung</item>
+    </plurals>
+    <plurals name="vuln_not_covered_packages">
+        <item quantity="one">%d Paket nicht abgedeckt</item>
+        <item quantity="other">%d Pakete nicht abgedeckt</item>
+    </plurals>
+
+    <!-- Settings: vulnerability data -->
+    <string name="settings_vuln_title">Schwachstellendaten</string>
+    <string name="settings_vuln_never">Noch nie aktualisiert</string>
+    <string name="settings_vuln_last">Letzte Aktualisierung: %1$s</string>
+    <plurals name="settings_vuln_source_ok">
+        <item quantity="one">%1$s: %2$d Eintrag</item>
+        <item quantity="other">%1$s: %2$d Einträge</item>
+    </plurals>
+    <string name="settings_vuln_source_fail">%1$s: fehlgeschlagen (%2$s)</string>
+    <string name="settings_vuln_source_debian">Debian</string>
+    <string name="settings_vuln_source_kev">Bekannt ausgenutzt</string>
+    <string name="settings_vuln_source_nvd">Schweregrade</string>
+    <string name="settings_vuln_scan_error">Scan: %1$s</string>
+
     <string name="settings_title">Sicherheit &amp; Einstellungen</string>
     <string name="settings_connection_title">Verbindungszustand</string>
     <string name="settings_no_server">Kein Server eingerichtet.</string>

@@ -5,9 +5,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -47,6 +48,13 @@ fun HostDetailScreen(
     val context = LocalContext.current
     val gate = remember(context) { BiometricGate(context.findFragmentActivity()) }
 
+    if (uiState.showMeteredConfirm) {
+        MeteredDownloadDialog(
+            onConfirm = viewModel::confirmMeteredDownload,
+            onDismiss = viewModel::dismissMeteredConfirm,
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -68,67 +76,96 @@ fun HostDetailScreen(
             )
         },
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(16.dp),
         ) {
             uiState.lastCheckedAt?.let {
-                Text(
-                    stringResource(R.string.detail_last_checked, DateFormat.getDateTimeInstance().format(Date(it))),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                item(key = "last-checked") {
+                    Text(
+                        stringResource(R.string.detail_last_checked, DateFormat.getDateTimeInstance().format(Date(it))),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             uiState.error?.let { error ->
-                Text(
-                    stringResource(R.string.detail_check_failed, error),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                OutlinedButton(onClick = { viewModel.checkNow(gate) }, enabled = !uiState.isChecking) {
-                    Text(stringResource(R.string.action_retry))
+                item(key = "check-error") {
+                    Column {
+                        Text(
+                            stringResource(R.string.detail_check_failed, error),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        OutlinedButton(onClick = { viewModel.checkNow(gate) }, enabled = !uiState.isChecking) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
                 }
             }
 
             val result = uiState.result
             if (result == null) {
-                Text(
-                    stringResource(R.string.detail_no_results),
-                    modifier = Modifier.padding(top = 16.dp),
-                )
+                item(key = "no-results") {
+                    Text(
+                        stringResource(R.string.detail_no_results),
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
             } else {
-                Text(
-                    stringResource(R.string.detail_issues_title, result.issues.size),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
-                )
+                item(key = "issues-title") {
+                    Text(
+                        stringResource(R.string.detail_issues_title, result.issues.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                    )
+                }
                 if (result.issues.isEmpty()) {
-                    Text(stringResource(if (result.coverageGapList().isEmpty()) R.string.detail_none_clean else R.string.detail_none_partial))
+                    item(key = "issues-none") {
+                        Text(stringResource(if (result.coverageGapList().isEmpty()) R.string.detail_none_clean else R.string.detail_none_partial))
+                    }
                 } else {
-                    result.issues.forEach { issue -> IssueRow(issue) }
+                    itemsIndexed(result.issues, key = { index, issue -> "issue-$index-${issue.type}" }) { _, issue ->
+                        IssueRow(issue)
+                    }
                 }
 
                 val gaps = result.coverageGapList()
                 if (gaps.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.detail_blind_spots),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
-                    )
-                    gaps.forEach { gap ->
+                    item(key = "blind-title") {
+                        Text(
+                            stringResource(R.string.detail_blind_spots),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
+                        )
+                    }
+                    items(gaps, key = { gap -> gap.source + gap.denied }) { gap ->
                         Text("• " + UiText.gap(LocalContext.current, gap), color = MaterialTheme.colorScheme.tertiary)
                     }
-                    Text(
-                        stringResource(R.string.detail_blind_spots_explainer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    item(key = "blind-explainer") {
+                        Text(
+                            stringResource(R.string.detail_blind_spots_explainer),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
+
+            vulnSection(
+                hasInventory = uiState.hasInventory,
+                scan = uiState.scan,
+                filter = uiState.findingFilter,
+                isUpdatingInventory = uiState.isUpdatingInventory,
+                inventoryError = uiState.inventoryError,
+                feedUpdate = uiState.feedUpdate,
+                onUpdateInventory = { viewModel.updateInventory(gate) },
+                onUpdateFeeds = viewModel::requestFeedUpdate,
+                onFilter = viewModel::setFindingFilter,
+            )
         }
     }
 }

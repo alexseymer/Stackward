@@ -38,8 +38,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.stackward.R
+import dev.stackward.ui.dashboard.MeteredDownloadDialog
+import dev.stackward.ui.dashboard.formatFeedTime
 import dev.stackward.ui.security.BiometricGate
 import dev.stackward.util.findFragmentActivity
+import dev.stackward.vuln.FeedUpdateState
+import dev.stackward.vuln.FeedUpdateStep
+import dev.stackward.vuln.feed.SourceSync
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,6 +77,13 @@ fun SettingsScreen(
                 stream.write(content.toByteArray())
             }
         }
+    }
+
+    if (uiState.showMeteredConfirm) {
+        MeteredDownloadDialog(
+            onConfirm = viewModel::confirmMeteredDownload,
+            onDismiss = viewModel::dismissMeteredConfirm,
+        )
     }
 
     if (uiState.showRotateConfirm) {
@@ -160,6 +172,12 @@ fun SettingsScreen(
 
             ConnectionCard(uiState = uiState)
 
+            VulnerabilityDataCard(
+                feedUpdate = uiState.feedUpdate,
+                lastSyncedAt = uiState.lastFeedSyncAt,
+                onUpdate = viewModel::requestFeedUpdate,
+            )
+
             AuditCard(
                 entryCount = uiState.auditEntryCount,
                 onExport = {
@@ -213,6 +231,88 @@ private fun ConnectionCard(uiState: SettingsUiState) {
             )
         }
     }
+}
+
+@Composable
+private fun VulnerabilityDataCard(
+    feedUpdate: FeedUpdateState,
+    lastSyncedAt: Long?,
+    onUpdate: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.settings_vuln_title), style = MaterialTheme.typography.titleSmall)
+            when (feedUpdate) {
+                is FeedUpdateState.Running -> {
+                    val step = when (feedUpdate.step) {
+                        FeedUpdateStep.DEBIAN -> R.string.vuln_feed_step_debian
+                        FeedUpdateStep.KEV -> R.string.vuln_feed_step_kev
+                        FeedUpdateStep.NVD -> R.string.vuln_feed_step_nvd
+                        FeedUpdateStep.SCAN -> R.string.vuln_feed_step_scan
+                    }
+                    Text(stringResource(step), style = MaterialTheme.typography.bodySmall)
+                }
+                is FeedUpdateState.Idle -> {
+                    val report = feedUpdate.lastReport
+                    // The stored sync time, not the report time: a failed update is not an update.
+                    Text(
+                        if (lastSyncedAt == null) {
+                            stringResource(R.string.settings_vuln_never)
+                        } else {
+                            stringResource(R.string.settings_vuln_last, formatFeedTime(lastSyncedAt))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (report != null) {
+                        if (report.needsInventory) {
+                            Text(
+                                stringResource(R.string.vuln_needs_inventory),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        SourceLine(stringResource(R.string.settings_vuln_source_debian), report.debian)
+                        SourceLine(stringResource(R.string.settings_vuln_source_kev), report.kev)
+                        SourceLine(stringResource(R.string.settings_vuln_source_nvd), report.nvd)
+                        report.scanError?.let { error ->
+                            Text(
+                                stringResource(R.string.settings_vuln_scan_error, error),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = onUpdate,
+                enabled = feedUpdate !is FeedUpdateState.Running,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.vuln_update_feeds))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceLine(label: String, source: SourceSync?) {
+    if (source == null) return
+    val text = if (source.success) {
+        LocalContext.current.resources.getQuantityString(
+            R.plurals.settings_vuln_source_ok,
+            source.recordCount,
+            label,
+            source.recordCount,
+        )
+    } else {
+        stringResource(R.string.settings_vuln_source_fail, label, source.error ?: "")
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (source.success) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+    )
 }
 
 @Composable

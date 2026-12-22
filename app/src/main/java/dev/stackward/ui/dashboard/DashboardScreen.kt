@@ -189,6 +189,32 @@ private fun HostRow(
                     modifier = Modifier.padding(top = 4.dp, start = 24.dp),
                 )
             }
+            CveSummaryLine(host)
         }
+    }
+}
+
+@Composable
+private fun CveSummaryLine(host: HostSummary) {
+    val summary = host.cve
+    val prominent = summary.hasProblem
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 4.dp, start = 24.dp),
+    ) {
+        val badge = summary.worstBand
+        if (badge != null) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(color = bandColor(badge), shape = CircleShape),
+            )
+        }
+        Text(
+            text = UiText.dashboardCveLine(LocalContext.current, summary),
+            style = if (prominent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+            color = if (prominent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = if (badge != null) 8.dp else 0.dp),
+        )
     }
 }

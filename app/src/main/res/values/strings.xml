@@ -70,6 +70,98 @@
     <string name="gap_denied">%1$s not readable</string>
     <string name="gap_unknown">%1$s coverage unknown (old check.sh)</string>
 
+    <!-- Vulnerabilities (D12) -->
+    <string name="vuln_section_title">Vulnerabilities</string>
+    <string name="vuln_update_inventory">Update inventory</string>
+    <string name="vuln_update_feeds">Update vulnerability data</string>
+    <string name="vuln_no_inventory">No inventory yet — update inventory to scan this host.</string>
+    <string name="vuln_never_scanned">Inventory saved — not scanned yet.</string>
+    <string name="vuln_no_feed">No vulnerability data for this distro yet.</string>
+    <string name="vuln_unsupported">This distro is not covered: %1$s</string>
+    <string name="vuln_no_packages">Package inventory is missing or incomplete.</string>
+    <string name="vuln_none_known">No known CVEs in the covered packages</string>
+    <string name="vuln_inventory_age">Inventory: %1$s</string>
+    <string name="vuln_feed_date">Feed: %1$s</string>
+    <string name="vuln_feed_unknown">Feed: not downloaded yet</string>
+    <string name="vuln_kev_count">Known exploited: %1$d</string>
+    <string name="vuln_filter_all">All</string>
+    <string name="vuln_filter_fix">Fix available</string>
+    <string name="vuln_filter_kev">Known exploited</string>
+    <string name="vuln_band_critical">Critical</string>
+    <string name="vuln_band_high">High</string>
+    <string name="vuln_band_medium">Medium</string>
+    <string name="vuln_band_low">Low</string>
+    <string name="vuln_band_unscored">Unscored</string>
+    <string name="vuln_known_exploited">Known exploited</string>
+    <string name="vuln_no_fix">no fix yet</string>
+    <string name="vuln_fixed_version">Fixed: %1$s</string>
+    <string name="vuln_source_package">Source: %1$s</string>
+    <string name="vuln_installed_version">Installed: %1$s</string>
+    <string name="vuln_filter_empty">No findings match this filter.</string>
+    <string name="vuln_notice_feed_incomplete">The vulnerability feed is incomplete.</string>
+    <string name="vuln_notice_feed_stale">The vulnerability feed is older than 3 days.</string>
+    <string name="vuln_notice_inventory_stale">The inventory is older than 7 days.</string>
+    <string name="vuln_notice_reboot_pending">A newer kernel is installed than the one running.</string>
+    <string name="vuln_notice_kernel_not_covered">The running kernel is not covered.</string>
+    <string name="vuln_notice_third_party">Some packages from other repositories are not covered.</string>
+    <string name="vuln_updating_inventory">Updating inventory…</string>
+    <string name="vuln_feed_step_debian">Downloading Debian data…</string>
+    <string name="vuln_feed_step_kev">Downloading known-exploited list…</string>
+    <string name="vuln_feed_step_nvd">Downloading severity scores…</string>
+    <string name="vuln_feed_step_scan">Scanning hosts…</string>
+    <string name="vuln_needs_inventory">An inventory is needed before vulnerability data can be downloaded.</string>
+    <string name="vuln_metered_title">Download on a metered network?</string>
+    <string name="vuln_metered_body">This network is metered. Debian is about 92 MB on first load plus up to about 300 MB of score files; later updates are much smaller. Download anyway?</string>
+    <string name="vuln_metered_confirm">Download</string>
+    <string name="vuln_dashboard_no_inventory">No inventory</string>
+    <string name="vuln_dashboard_never_scanned">Not scanned</string>
+    <string name="vuln_dashboard_unsupported">Distro not covered</string>
+    <string name="vuln_dashboard_no_feed">No vulnerability data</string>
+    <string name="vuln_dashboard_no_packages">Package list missing</string>
+    <string name="vuln_dashboard_none">No known CVEs in the covered packages</string>
+    <string name="vuln_update_failed">The last update did not complete. Details are in Settings.</string>
+    <string name="vuln_dashboard_incomplete">data incomplete</string>
+    <string name="vuln_dashboard_outdated">data outdated</string>
+    <string name="vuln_dashboard_kev">known exploited</string>
+    <plurals name="vuln_count_critical">
+        <item quantity="one">%d critical</item>
+        <item quantity="other">%d critical</item>
+    </plurals>
+    <plurals name="vuln_count_high">
+        <item quantity="one">%d high</item>
+        <item quantity="other">%d high</item>
+    </plurals>
+    <plurals name="vuln_count_medium">
+        <item quantity="one">%d medium</item>
+        <item quantity="other">%d medium</item>
+    </plurals>
+    <plurals name="vuln_count_low">
+        <item quantity="one">%d low</item>
+        <item quantity="other">%d low</item>
+    </plurals>
+    <plurals name="vuln_count_unscored">
+        <item quantity="one">%d unscored</item>
+        <item quantity="other">%d unscored</item>
+    </plurals>
+    <plurals name="vuln_not_covered_packages">
+        <item quantity="one">%d package not covered</item>
+        <item quantity="other">%d packages not covered</item>
+    </plurals>
+
+    <!-- Settings: vulnerability data -->
+    <string name="settings_vuln_title">Vulnerability data</string>
+    <string name="settings_vuln_never">Never updated</string>
+    <string name="settings_vuln_last">Last update: %1$s</string>
+    <plurals name="settings_vuln_source_ok">
+        <item quantity="one">%1$s: %2$d record</item>
+        <item quantity="other">%1$s: %2$d records</item>
+    </plurals>
+    <string name="settings_vuln_source_fail">%1$s: failed (%2$s)</string>
+    <string name="settings_vuln_source_debian">Debian</string>
+    <string name="settings_vuln_source_kev">Known exploited</string>
+    <string name="settings_vuln_source_nvd">Severity scores</string>
+    <string name="settings_vuln_scan_error">Scan: %1$s</string>
+
     <!-- Settings -->
     <string name="settings_title">Security &amp; settings</string>
     <string name="settings_connection_title">Connection health</string>

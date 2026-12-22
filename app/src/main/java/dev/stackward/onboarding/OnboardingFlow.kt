@@ -3,6 +3,7 @@ package dev.stackward.onboarding
 import android.content.Context
 import android.util.Log
 import dev.stackward.check.CheckScriptRunner
+import dev.stackward.vuln.inventory.InventoryRunner
 import dev.stackward.connection.HostKeyPinStore
 import dev.stackward.connection.SshConnectionConfig
 import dev.stackward.connection.SshConnectionManager
@@ -25,6 +26,7 @@ class OnboardingFlow(
     private val pinStore: HostKeyPinStore,
     private val profileRepository: ServerProfileRepository,
     private val checkScriptRunner: CheckScriptRunner,
+    private val inventoryRunner: InventoryRunner,
 ) {
 
     companion object {
@@ -170,13 +172,18 @@ class OnboardingFlow(
         )
         // PRD D2: the app installs check.sh itself, so the first "Check now" works with no admin script.
         val checkInstallError = checkScriptRunner.install(profile)
+        // Inventory install is best-effort: a failure is a note, never an onboarding failure.
+        val inventoryInstallError = runCatching { inventoryRunner.install(profile) }
+            .getOrElse { error -> error.message ?: "inventory.sh install failed" }
         profileRepository.save(profile)
         val checkInstallNote = checkInstallError?.let { "\n\n=== check.sh ===\n$it" }
             ?: "\n\n=== check.sh ===\nInstalled to ~/.stackward/check.sh"
+        val inventoryInstallNote = inventoryInstallError?.let { "\n\n=== inventory.sh ===\n$it" }
+            ?: "\n\n=== inventory.sh ===\nInstalled to ~/.stackward/inventory.sh"
 
         return BootstrapResult(
             profile = profile,
-            bootstrapOutput = combinedOutput + checkInstallNote,
+            bootstrapOutput = combinedOutput + checkInstallNote + inventoryInstallNote,
             verificationOutput = verifyResult.stdout.trim(),
             publicKey = publicKey,
             script = keyInstallPreview(agentUsername, publicKey),

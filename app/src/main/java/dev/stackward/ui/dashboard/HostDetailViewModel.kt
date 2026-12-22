@@ -1,6 +1,7 @@
 package dev.stackward.ui.dashboard
 
 import android.app.Application
+import android.net.ConnectivityManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.stackward.R
@@ -9,11 +10,17 @@ import dev.stackward.ui.security.BiometricGate
 import dev.stackward.check.CheckResult
 import dev.stackward.check.CheckRunResult
 import dev.stackward.onboarding.ServerProfile
+import dev.stackward.vuln.FeedUpdateState
+import dev.stackward.vuln.FindingFilter
+import dev.stackward.vuln.InventoryUpdateResult
+import dev.stackward.vuln.scan.ScanResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class HostDetailUiState(
     val profile: ServerProfile? = null,
@@ -21,6 +28,14 @@ data class HostDetailUiState(
     val lastCheckedAt: Long? = null,
     val isChecking: Boolean = false,
     val error: String? = null,
+    val scan: ScanResult? = null,
+    /** Null until the encrypted store has been read, so the screen does not claim "no inventory" early. */
+    val hasInventory: Boolean? = null,
+    val isUpdatingInventory: Boolean = false,
+    val inventoryError: String? = null,
+    val feedUpdate: FeedUpdateState = FeedUpdateState.Idle(null),
+    val findingFilter: FindingFilter = FindingFilter.ALL,
+    val showMeteredConfirm: Boolean = false,
 )
 
 /** Runs and shows a read-only check for one host. Nothing here changes the host (PRD D5). */
@@ -30,6 +45,17 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _uiState = MutableStateFlow(HostDetailUiState())
     val uiState: StateFlow<HostDetailUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            container.vulnService.feedUpdateState.collect { state ->
+                _uiState.update { it.copy(feedUpdate = state) }
+                if (state is FeedUpdateState.Idle) {
+                    reloadScan()
+                }
+            }
+        }
+    }
 
     fun load(profileId: String) {
         val profile = container.profileRepository.loadAll().find { it.id == profileId }
@@ -41,6 +67,11 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
                 error = profile?.let(::unresolvedFailure),
             )
         }
+        viewModelScope.launch { reloadScan() }
+    }
+
+    fun setFindingFilter(filter: FindingFilter) {
+        _uiState.update { it.copy(findingFilter = filter) }
     }
 
     /** The last failure message, unless a later successful check superseded it. */
@@ -80,5 +111,74 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
         }
+    }
+
+    fun updateInventory(gate: BiometricGate) {
+        val profile = _uiState.value.profile ?: return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            if (!container.appUnlock.ensureUnlocked(gate, app.getString(R.string.unlock_title), app.getString(R.string.unlock_subtitle))) {
+                _uiState.update { it.copy(inventoryError = app.getString(R.string.unlock_cancelled)) }
+                return@launch
+            }
+            _uiState.update { it.copy(isUpdatingInventory = true, inventoryError = null) }
+            when (val outcome = container.vulnService.updateInventory(profile)) {
+                is InventoryUpdateResult.Success -> {
+                    _uiState.update { it.copy(isUpdatingInventory = false) }
+                    reloadScan()
+                }
+                is InventoryUpdateResult.Locked -> {
+                    _uiState.update {
+                        it.copy(isUpdatingInventory = false, inventoryError = app.getString(R.string.unlock_cancelled))
+                    }
+                }
+                is InventoryUpdateResult.Failure -> {
+                    _uiState.update { it.copy(isUpdatingInventory = false, inventoryError = outcome.message) }
+                }
+            }
+        }
+    }
+
+    fun requestFeedUpdate() {
+        if (isActiveNetworkMetered()) {
+            _uiState.update { it.copy(showMeteredConfirm = true) }
+            return
+        }
+        startFeedUpdate()
+    }
+
+    fun confirmMeteredDownload() {
+        _uiState.update { it.copy(showMeteredConfirm = false) }
+        startFeedUpdate()
+    }
+
+    fun dismissMeteredConfirm() {
+        _uiState.update { it.copy(showMeteredConfirm = false) }
+    }
+
+    private fun startFeedUpdate() {
+        viewModelScope.launch {
+            try {
+                container.vulnService.updateFeeds()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // The service reports source failures in its StateFlow.
+            }
+            reloadScan()
+        }
+    }
+
+    private suspend fun reloadScan() {
+        val profileId = _uiState.value.profile?.id ?: return
+        val loaded = withContext(Dispatchers.IO) {
+            container.vulnService.hasInventory(profileId) to container.vulnService.loadResult(profileId)
+        }
+        _uiState.update { it.copy(hasInventory = loaded.first, scan = loaded.second) }
+    }
+
+    private fun isActiveNetworkMetered(): Boolean {
+        val manager = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+        return manager?.isActiveNetworkMetered ?: true
     }
 }

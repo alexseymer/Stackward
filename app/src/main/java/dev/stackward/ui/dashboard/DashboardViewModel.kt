@@ -13,11 +13,16 @@ import dev.stackward.check.IssueSeverity
 import dev.stackward.check.coverageGaps
 import dev.stackward.check.maxSeverity
 import dev.stackward.onboarding.ServerProfile
+import dev.stackward.vuln.DashboardCveSummary
+import dev.stackward.vuln.FeedUpdateState
+import dev.stackward.vuln.VulnDisplay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class HostSummary(
     val profile: ServerProfile,
@@ -29,6 +34,7 @@ data class HostSummary(
     val lastFailureMessage: String? = null,
     val isChecking: Boolean = false,
     val error: String? = null,
+    val cve: DashboardCveSummary = VulnDisplay.dashboardSummary(hasInventory = false, result = null),
 ) {
     val health: HostHealth
         get() = HostHealthMapper.health(lastCheckedAt, lastFailureAt, issueCount, System.currentTimeMillis())
@@ -62,11 +68,21 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         refresh()
+        viewModelScope.launch {
+            container.vulnService.feedUpdateState.collect { state ->
+                if (state is FeedUpdateState.Idle && state.lastReport != null) {
+                    refresh()
+                }
+            }
+        }
     }
 
     fun refresh() {
-        _uiState.update {
-            it.copy(hosts = container.profileRepository.loadAll().map(::summaryFor))
+        viewModelScope.launch {
+            val hosts = withContext(Dispatchers.IO) {
+                container.profileRepository.loadAll().map(::summaryFor)
+            }
+            _uiState.update { it.copy(hosts = hosts) }
         }
     }
 
@@ -163,6 +179,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             blindSpots = result?.coverageGaps()?.size ?: 0,
             lastFailureAt = container.checkResultStore.getLastFailureAt(profile.id),
             lastFailureMessage = container.checkResultStore.getLastFailureMessage(profile.id),
+            cve = VulnDisplay.dashboardSummary(
+                hasInventory = container.vulnService.hasInventory(profile.id),
+                result = container.vulnService.loadResult(profile.id),
+            ),
         )
     }
 }

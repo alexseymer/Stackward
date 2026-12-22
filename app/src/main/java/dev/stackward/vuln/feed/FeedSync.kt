@@ -34,6 +34,9 @@ class FeedSync(
 
     fun syncNvdScores(cveIds: Set<String>): SyncReport = SyncReport(listOf(runNvd(cveIds)))
 
+    /** When Debian data was last synced successfully, in epoch milliseconds; survives app restarts. */
+    fun lastSyncedAt(): Long? = store.getMeta(META_DEBIAN_SYNCED_AT)?.let { parseInstant(it) }?.toEpochMilli()
+
     private fun runDebian(wantedEcosystems: Set<String>): SourceSync {
         var bytes = 0L
         var records = 0
@@ -70,6 +73,7 @@ class FeedSync(
                 }
             }
             advanceDebianCursor(change.newestTimestamp)
+            store.setMeta(META_DEBIAN_SYNCED_AT, clock.instant().toString())
             SourceSync(SOURCE_DEBIAN, success = true, recordCount = records, bytes = bytes)
         } catch (error: Exception) {
             SourceSync(SOURCE_DEBIAN, success = false, recordCount = records, bytes = bytes, error = errorText(error))
@@ -145,7 +149,8 @@ class FeedSync(
     private fun importNvdGzip(url: String, cveIds: Set<String>?, addBytes: (Long) -> Unit): Int {
         var count = 0
         openCounted(url, NVD_MAX_BYTES).use { opened ->
-            GZIPInputStream(opened.stream).use { gzip ->
+            // The download cap does not bound what the gzip expands to.
+            LimitedInputStream(GZIPInputStream(opened.stream), NVD_MAX_UNCOMPRESSED_BYTES).use { gzip ->
                 val batch = ArrayList<ScoreRecord>(SCORE_BATCH)
                 NvdScoreParser.parse(NonClosingInputStream(gzip), { record ->
                     batch.add(record)
@@ -230,6 +235,8 @@ class FeedSync(
         const val SOURCE_KEV = "kev"
         const val SOURCE_NVD = "nvd"
         const val META_DEBIAN_LAST_SYNC = "debian.lastSync"
+        /** Wall-clock time of the last successful Debian sync; the cursor above is feed time. */
+        const val META_DEBIAN_SYNCED_AT = "debian.syncedAt"
         const val META_KEV_VERSION = "kev.catalogVersion"
         const val META_KEV_RELEASED = "kev.dateReleased"
         const val META_NVD_YEAR_PREFIX = "nvd.year."
@@ -250,6 +257,7 @@ class FeedSync(
         private const val ENTRY_MAX_BYTES = 1_000_000L
         private const val KEV_MAX_BYTES = 32L * 1024L * 1024L
         private const val NVD_MAX_BYTES = 80L * 1024L * 1024L
+        private const val NVD_MAX_UNCOMPRESSED_BYTES = 2L * 1024L * 1024L * 1024L
         private const val SCORE_BATCH = 200
     }
 }

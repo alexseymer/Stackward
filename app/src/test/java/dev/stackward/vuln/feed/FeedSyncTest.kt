@@ -70,6 +70,7 @@ class FeedSyncTest {
         )
         assertTrue(debian.bytes > 0L)
         assertEquals("true", store.getMeta(FeedSync.META_DEBIAN_COMPLETE))
+        assertEquals(clock.instant().toEpochMilli(), FeedSync(fetcher, store, clock).lastSyncedAt())
     }
 
     @Test

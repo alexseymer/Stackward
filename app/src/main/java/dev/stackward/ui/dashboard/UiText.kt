@@ -7,6 +7,10 @@ import dev.stackward.check.AgeUnit
 import dev.stackward.check.CoverageGap
 import dev.stackward.check.HostHealth
 import dev.stackward.check.HostHealthMapper
+import dev.stackward.vuln.DashboardCveKind
+import dev.stackward.vuln.DashboardCveSummary
+import dev.stackward.vuln.VulnDisplay
+import dev.stackward.vuln.severity.SeverityBand
 
 /** Localized text for dashboard/host-detail state. Strings live in the res values folders (strings.xml, en and de). */
 object UiText {
@@ -70,4 +74,38 @@ object UiText {
         } else {
             context.resources.getQuantityString(R.plurals.batch_some_failed, total, total, failed)
         }
+
+    fun bandCounts(context: Context, counts: Map<SeverityBand, Int>): String {
+        val parts = VulnDisplay.nonZeroBands(counts).map { (band, count) ->
+            val plural = when (band) {
+                SeverityBand.CRITICAL -> R.plurals.vuln_count_critical
+                SeverityBand.HIGH -> R.plurals.vuln_count_high
+                SeverityBand.MEDIUM -> R.plurals.vuln_count_medium
+                SeverityBand.LOW -> R.plurals.vuln_count_low
+                SeverityBand.UNSCORED -> R.plurals.vuln_count_unscored
+            }
+            context.resources.getQuantityString(plural, count, count)
+        }
+        return parts.joinToString(" · ")
+    }
+
+    fun dashboardCveLine(context: Context, summary: DashboardCveSummary): String {
+        val base = when (summary.kind) {
+            DashboardCveKind.NO_INVENTORY -> context.getString(R.string.vuln_dashboard_no_inventory)
+            DashboardCveKind.NEVER_SCANNED -> context.getString(R.string.vuln_dashboard_never_scanned)
+            DashboardCveKind.UNSUPPORTED -> context.getString(R.string.vuln_dashboard_unsupported)
+            DashboardCveKind.NO_FEED -> context.getString(R.string.vuln_dashboard_no_feed)
+            DashboardCveKind.NO_PACKAGES -> context.getString(R.string.vuln_dashboard_no_packages)
+            DashboardCveKind.SCANNED -> {
+                val counts = bandCounts(context, summary.countsByBand)
+                if (counts.isEmpty()) context.getString(R.string.vuln_dashboard_none) else counts
+            }
+        }
+        return buildList {
+            add(base)
+            if (summary.kevCount > 0) add(context.getString(R.string.vuln_dashboard_kev))
+            if (summary.dataIncomplete) add(context.getString(R.string.vuln_dashboard_incomplete))
+            if (summary.dataOutdated) add(context.getString(R.string.vuln_dashboard_outdated))
+        }.joinToString(" · ")
+    }
 }

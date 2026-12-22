@@ -373,6 +373,18 @@ class VulnScanner(
             else -> right.compareTo(left)
         }
 
+        /**
+         * Recomputes the age notices for a stored result. They were true when the scan ran; a result
+         * opened weeks later must not look current.
+         */
+        fun withCurrentAge(result: ScanResult, now: Long): ScanResult {
+            val notices = LinkedHashSet(result.notices)
+            if (result.inventoryTakenAt < now - INVENTORY_STALE_MS) notices.add(ScanNotice.INVENTORY_STALE)
+            val feedAt = result.feedAsOf?.let { raw -> runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull() }
+            if (feedAt != null && feedAt < now - FEED_STALE_MS) notices.add(ScanNotice.FEED_STALE)
+            return if (notices == result.notices) result else result.copy(notices = notices)
+        }
+
         /** Ecosystems the feed sync should keep, from inventories whose distro is supported. */
         fun wantedEcosystems(inventories: Collection<Inventory>): Set<String> {
             val out = LinkedHashSet<String>()
