@@ -1,20 +1,21 @@
 # Stackward — System Architecture
 
 > Describes what the code does **today** (after the read-only narrowing of 2026-11-12, PRD D5–D8,
-> and the inventory + CVE scan work of 2026-12, PRD §5.5 / D9–D12).
+> and the inventory + CVE scan work of 2026-12, PRD §5.5 / D9–D13).
 > [PRD.md](../PRD.md) is the spec; [THREAT_MODEL.md](THREAT_MODEL.md) covers what can go wrong.
 > Earlier designs (tiered permission engine, on-device Gemma, Proxmox API, risk-gated actions,
 > background polling) were removed; see [PHASES.md](PHASES.md) for that history.
-> The CVE scan is built with JVM unit tests; nothing of it has run on a physical device yet.
+> The CVE scan is built with JVM unit tests; inventory, feed download and the CVE screens
+> have not run on a physical device. INV-2b and FAIL-5 passed on a device (2026-12-08, build 29).
 
 ## Overview
 
 One Android module (`:app`, package `dev.stackward`). The phone opens an SSH session to a host,
 runs `bash ~/.stackward/check.sh`, parses its JSON and shows the result. A second script,
-`~/.stackward/inventory.sh`, lists installed packages for the offline CVE scan; it runs only on "Update inventory". Nothing else is run on a host except the app's own onboarding and
+`~/.stackward/inventory.sh`, lists installed packages for the offline CVE scan; it runs on "Update inventory" or "Update all inventories". Nothing else is run on a host except the app's own onboarding and
 key-management steps. Public vulnerability feeds are fetched over HTTPS from a fixed host
 list; those requests carry no package, version or hostname. Feed sync runs only on
-"Update vulnerability data".
+"Update vulnerability data". "Update all inventories" does not download feeds.
 
 ```
  phone                                                         host (your own)
@@ -43,14 +44,14 @@ failure; "Update inventory" installs or refreshes the script when it is missing 
 | Package | Responsibility |
 |---|---|
 | `ui/` | `AppNavigation` (Onboarding → Dashboard → HostDetail / Settings), screens and ViewModels. All text comes from `res/values{,-de}/strings.xml`. |
-| `di/AppContainer` | Manual dependency wiring; one instance, held by `StackwardApplication`. |
-| `check/` | `CheckScriptRunner` (run, and install/refresh the script), `CheckScriptBundle` (the APK's `assets/check.sh`, version header, install command), `CheckScriptParser` + `CheckModels` (JSON ⇄ model, `coverage`, `advice`), `CheckResultStore` (last result and last failure per host), `HostHealthMapper` (clean / issues / unreachable / stale / never checked), `LegacyBackgroundCleanup` (one-time cancel of jobs from old builds). |
+| `di/AppContainer` | Manual dependency wiring; one instance, held by `StackwardApplication`. `removeProvisionedHost` deletes a host from the phone (profile, pins, cached checks, inventory and CVE findings) and calls `VulnService.forgetHost`. |
+| `check/` | `CheckScriptRunner` (run, and install/refresh the script), `CheckScriptBundle` (the APK's `assets/check.sh`, version header, install command), `CheckScriptParser` + `CheckModels` (JSON ⇄ model, `coverage`, `advice`, `system.updates_security`), `CheckResultStore` (last result and last failure per host), `HostHealthMapper` (unreachable / never checked / stale / issues / updates needed / clean), `LegacyBackgroundCleanup` (one-time cancel of jobs from old builds). |
 | `connection/` | `SshConnectionManager` (SSHJ; direct or via jump host; retry with backoff), `TofuHostKeyVerifier` + `HostKeyPinStore` (trust on first use, fail closed on change), `AgentSshKeyProvider` (signs with the Keystore/software key), `ConnectionHealthRepository`. |
 | `onboarding/` | `OnboardingFlow` (login probe → key install → key login verified → check.sh install → profile saved), `PortKnocker`, `ServerProfileRepository`. |
 | `crypto/` | `AgentKeyManager` (Ed25519; Keystore on API 33+, encrypted software key otherwise), `SecurePrefs` (EncryptedSharedPreferences), `SessionSecretVault` (one-time password/PEM, memory only), `OpenSshPublicKeyEncoder`. |
 | `security/` | `KeyRotationService`, `PanicRevokeService` (also wipes `VulnStore`), `AuthorizedKeysCommands` (host-side commands besides `check.sh`; they edit the agent's own `authorized_keys`, no sudo), `SecuritySettingsRepository`. |
 | `permissions/` | `AuditLogRepository` (last 200 entries: rotations, revokes, elevation acknowledgments). Historical package name. |
-| `vuln/` | Software inventory and CVE scan ([PRD §5.5](../PRD.md#55-software-inventory-and-cve-scan)). Root of the package: `DpkgVersion`, `RpmVersion`, `ApkVersion`, `VersionScheme`. Subpackages below. `VulnService` connects them to the screens: it updates one inventory, or downloads feeds and rescans every host, one feed run at a time, and saves nothing for a host that was wiped meanwhile. `VulnDisplay` holds the filter and dashboard-summary logic. |
+| `vuln/` | Software inventory and CVE scan ([PRD §5.5](../PRD.md#55-software-inventory-and-cve-scan)). Root of the package: `DpkgVersion`, `RpmVersion`, `ApkVersion`, `VersionScheme`. Subpackages below. `VulnService` connects them to the screens: it updates one inventory, updates every inventory in turn, or downloads feeds and rescans every host, one feed run at a time, and saves nothing for a host that was wiped meanwhile. `forgetHost` deletes one host's inventory and findings. `VulnDisplay` holds the filter, fix-first grouping and dashboard-summary logic. |
 | `vuln/inventory/` | `Inventory` model and `InventoryParser` (JSON from `inventory.sh`). |
 | `vuln/store/` | `VulnStore` (one AES-256-GCM file per host for inventory and findings, under `noBackupFilesDir/vuln`), `KeystoreBlobCipher` (Keystore AES key, **not** bound to biometric). |
 | `vuln/feed/` | `FeedSync` (Debian OSV bulk + incremental, CISA KEV, NVD yearly score files + `modified`), `HttpsFetcher` (HTTPS, host allowlist, no query strings, `User-Agent: Stackward`), parsers, size caps, `SqliteFeedStore` (unencrypted public data in `stackward_feeds.db`). |
@@ -61,20 +62,23 @@ failure; "Update inventory" installs or refreshes the script when it is missing 
 
 ### Check (the main path)
 
-1. User taps *Check now* / *Check all hosts* (biometric prompt is the intended gate — see issue #85 for what is verified).
+1. User taps *Check now* / *Check all hosts* (biometric prompt; INV-2b and FAIL-5 passed on a device 2026-12-08, build 29).
 2. `CheckScriptRunner.run` executes `bash ~/.stackward/check.sh` over `SshConnectionManager`.
 3. Output → `CheckScriptParser` → `CheckResult` (`issues[]` with optional `advice`, `coverage`, `version`).
 4. If the script is missing, or its `version` is older than the bundled one, the runner installs the bundled copy
    (base64 over the same SSH session type, temp file + `mv`, mode 700, home directory only) and runs again.
    If installing fails, an older working script's result is still shown; otherwise the error points at `scripts/bootstrap_linux.sh`.
 5. Success → `CheckResultStore.save` (clears the stored failure). Failure → `saveFailure`. `HostHealthMapper` turns
-   stored data into the row state; a failure newer than the last success wins, results older than 24 h are *stale*.
+   stored data into the row state. Order: unreachable, never checked, stale, other issues, updates needed, clean.
+   A failure newer than the last success wins; results older than 24 h are *stale*. "Updates needed" is set when
+   `check.sh` reports pending apt security updates, or when a critical or known-exploited CVE has a fix. Missing or
+   outdated CVE data keeps the health status; the CVE line on the row says so (also for Ubuntu).
 
 ### Onboarding
 
 Login probe (detects root / passwordless sudo → explicit acknowledgment, audit-logged) → optional port knock and jump host →
 key install via the one-time password (`SessionSecretVault`, wiped afterwards) → verify key login → TOFU pin → install `check.sh`
-→ save profile. The app never runs `bootstrap_linux.sh`; that script is an optional admin tool (journal/Docker read access).
+→ install `inventory.sh` (a failed inventory install is a note, not an onboarding failure) → save profile. The app never runs `bootstrap_linux.sh`; that script is an optional admin tool (journal/Docker read access).
 
 ### Inventory and CVE scan
 
@@ -98,7 +102,10 @@ HTTPS bulk feeds ──▶ FeedSync ──▶ SqliteFeedStore (public)
 2. `VulnStore.saveInventory` encrypts it with AES-256-GCM. File names are the SHA-256 of
    the profile id. AAD binds each blob to that id and to the record kind (`inventory` or
    `findings`). Panic revoke calls `VulnStore.clearAll` (files deleted, Keystore key
-   destroyed). There is no "remove host" action in the UI today.
+   destroyed). Removing a host (swipe on the dashboard or delete on host detail) calls
+   `AppContainer.removeProvisionedHost`, which deletes the profile and then
+   `VulnService.forgetHost` (that host's inventory and CVE findings). The server is not
+   changed.
 3. `FeedSync.sync` downloads Debian OSV (`Debian/all.zip`, then `modified_id.csv` plus
    `Debian/<id>.json`), CISA KEV, and NVD yearly score files for the CVE-ID years among
    the matches, plus `nvdcve-2.0-modified.json.gz`. Only `DEBIAN-CVE-*` records are
@@ -116,14 +123,20 @@ HTTPS bulk feeds ──▶ FeedSync ──▶ SqliteFeedStore (public)
 5. Severity: Debian OSV records carry no CVSS, so the resolver uses NVD Primary, then
    CNA, then the Debian urgency label, then unscored.
 
-The UI actions "Update inventory" and "Update vulnerability data", the Vulnerabilities
-section on host detail, and dashboard counts per band are not in the screens yet.
+The screens have "Update inventory" (host detail), "Update all inventories" (dashboard:
+one unlock, sequential, no feed download), "Update vulnerability data", a Vulnerabilities
+section that lists "Fix available" first and then "No fix yet" (each by severity; every
+CVE is still shown), and dashboard counts per band. These screens are not device-verified.
 
 ### Key rotation and panic revoke
 
 Rotation: generate a second key, append it with `AuthorizedKeysCommands.pushKey`, verify login with it, remove the old key's line,
 switch the active alias. Panic revoke: audit-log export, `revokeAll` (empty `authorized_keys`) on the selected host, then wipe local
 keys, profiles, pins, results, the vulnerability store, settings and the audit log even if the server step failed. Both need a biometric confirmation.
+
+### Remove a host
+
+Swipe on the dashboard or delete on host detail asks for confirmation, then `removeProvisionedHost` drops the profile, host pins that no remaining profile uses, cached check results, ignored units, connection health, and (`VulnService.forgetHost`) that host's inventory and CVE findings. It does not SSH to the host and does not remove the agent's key from `authorized_keys`.
 
 ## Host side
 

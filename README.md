@@ -15,10 +15,11 @@
 > [!WARNING]
 > **This project was built with AI assistance and has not been fully tested.**
 > Most of the code was written by an AI coding assistant. It has automated
-> tests and has passed AI-assisted code reviews, but it has not yet been
-> exercised on a real phone against real infrastructure, and parts of it
-> (notably SSH key handling and the biometric flow) may not work as intended.
-> The app handles SSH credentials and opens shells on your servers, so
+> tests and has passed AI-assisted code reviews. INV-2b and FAIL-5 (biometric
+> before SSH, and cancel) passed on a device on 2026-12-08 (build 29); a smoke
+> run on 2026-12-09 (build 30) was on a Pixel 8. Inventory, feed download and
+> the CVE screens have not been verified on a device. Other scenarios are
+> untested. The app handles SSH credentials and opens shells on your servers, so
 > review the code yourself and use it at your own risk — try it on a test host
 > first, never on production. See [Status](#status) and the
 > [tracking issue](https://github.com/alexseymer/Stackward/issues/96) for the
@@ -72,10 +73,11 @@ and development in the open with frequent releases.
 
 ## Features
 
-- **Dashboard** — every host at a glance (clean / issues / unreachable / stale / never checked),
-  with the age of its last check, a per-host refresh and **Check all hosts**.
+- **Dashboard** — every host at a glance (unreachable / never checked / stale / issues /
+  updates needed / clean), with the age of its last check, a per-host refresh,
+  **Check all hosts**, **Update all inventories**, and swipe to remove a host.
 - **Host detail** — issues with copyable `advice`, the blind spots of the last check, the last
-  error with Retry.
+  error with Retry, and delete to remove the host from this phone.
 - **Guided key install** — create `stackward-agent` on the host (`sudo adduser
   stackward-agent`), then enter IP + one-time password; the app installs its SSH key
   (ssh-copy-id style), installs `check.sh` into `~/.stackward/` and wipes the password.
@@ -90,9 +92,12 @@ and development in the open with frequent releases.
   covered today (Proxmox VE reports as Debian; `pve-*` / `proxmox-*` packages and a
   running `*-pve` kernel are not covered). Ubuntu and other distros are reported as
   not covered. Host detail has "Update inventory",
-  "Update vulnerability data" and a Vulnerabilities section; the dashboard shows
-  counts per severity band. Built with JVM unit tests; none of this has been
-  verified on a physical device. See [PRD §5.5](PRD.md#55-software-inventory-and-cve-scan).
+  "Update vulnerability data" and a Vulnerabilities section that lists "Fix available"
+  first, then "No fix yet". The dashboard shows counts per severity band and
+  "Update all inventories". A host is "Updates needed" when apt reports pending
+  security updates or a critical / known-exploited CVE has a fix. Removing a host
+  also deletes its inventory and CVE findings. Built with JVM unit tests; none of
+  this has been verified on a physical device. See [PRD §5.5](PRD.md#55-software-inventory-and-cve-scan).
 
 ## Status
 
@@ -101,18 +106,20 @@ Read-only health check for Linux hosts; see [PRD.md](PRD.md) for the spec and
 
 | Area | Scope | State |
 |------|-------|-------|
-| Check script | `~/.stackward/check.sh`: disk (real filesystems only), memory, failed units, SSH password auth, listening ports, journal errors, exited Docker containers; `advice` per issue; `coverage` for journal/docker/systemd; versioned | ✅ Implemented, fixture-tested (`scripts/tests/check_sh_test.sh`) |
-| Install | App installs and refreshes `check.sh` (home dir only, no root); `scripts/bootstrap_linux.sh` (admin-run) can also grant journal/Docker read access | ✅ Implemented, ⚠️ not yet run on a real host |
-| Dashboard | Health states, staleness, persisted failures, Check all, host detail | ✅ Implemented |
-| Hardening | Key rotation, panic revoke, audit export, TOFU pinning, jump host | ✅ Implemented, ⚠️ not device-verified |
-| Biometric-bound SSH signing | Keystore key requires biometric per use; the signing path may not drive a per-use prompt | ❌ Needs on-device verification ([#85](https://github.com/alexseymer/Stackward/issues/85)) |
-| Inventory + CVE scan | `inventory.sh`, version comparators, encrypted store, Debian/KEV/NVD feed sync, severity resolver, offline scanner, screens, script install during onboarding | ✅ Implemented, JVM-tested, ⚠️ not device-verified. Debian 10–14 only |
+| Check script | `~/.stackward/check.sh` v4: disk (real filesystems only), memory, failed units, SSH password auth, listening ports, journal errors, exited Docker containers, reboot required, pending apt security updates; `advice` per issue; `coverage` for journal/docker/systemd; versioned | ✅ Implemented, fixture-tested (`scripts/tests/check_sh_test.sh`) |
+| Install | App installs and refreshes `check.sh` and `inventory.sh` (home dir only, no root); `scripts/bootstrap_linux.sh` (admin-run) can also grant journal/Docker read access | ✅ Implemented. Smoke on author LAN hosts 2026-12-09 (build 30); ONB-1 not signed off |
+| Dashboard | Health states including "Updates needed", staleness, persisted failures, Check all, Update all inventories, swipe to remove a host, host detail | ✅ Implemented. Inventory actions ⚠️ not device-verified |
+| Hardening | Key rotation, panic revoke, audit export, TOFU pinning, jump host, remove host | ✅ Implemented, ⚠️ not device-verified |
+| Biometric-bound SSH signing | Keystore key requires biometric per use; 60 s unlock window | ✅ INV-2b and FAIL-5 passed 2026-12-08 (build 29). FAIL-6 (password-sealed key) untested, not blocking v1 |
+| Inventory + CVE scan | `inventory.sh`, version comparators, encrypted store, Debian/KEV/NVD feed sync, severity resolver, offline scanner, screens, script install during onboarding, update-all, fix-first list, host removal deletes inventory | ✅ Implemented, JVM-tested, ⚠️ not device-verified. Debian 10–14 only |
 
 CI runs unit tests, lint, shellcheck, the check.sh and inventory.sh fixture suites, the
-copy-sync guard (which also compares `inventory.sh` with the app asset) and CodeQL. **Nothing has been verified on a physical device or
-against a real host yet.** The first thing to check on a real phone is whether SSH key
-signing works. Open work: the
-[tracking issue](https://github.com/alexseymer/Stackward/issues/96).
+copy-sync guard (which also compares `inventory.sh` with the app asset) and CodeQL.
+Device sign-off so far: INV-2b and FAIL-5 on 2026-12-08 (build 29); smoke on
+2026-12-09 (build 30, Pixel 8). Inventory, feed download and CVE screens are not
+device-verified. See the [sign-off log](docs/ACCEPTANCE.md#9-sign-off-log). Open work: the
+[tracking issue](https://github.com/alexseymer/Stackward/issues/96). Ubuntu CVE
+support is the first work after v1 ([PRD](PRD.md) D13).
 
 Latest build: see [Releases](https://github.com/alexseymer/Stackward/releases/latest).
 Install it with `adb install -r app-dogfood.apk` — Chrome sideloading often

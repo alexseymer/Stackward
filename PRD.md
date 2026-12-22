@@ -176,12 +176,14 @@ environment variable of the same name):
 | Security | `PasswordAuthentication yes` in `sshd_config` | critical |
 | Security | more than 20 listening TCP ports | medium |
 | Logs | more than 5 `err`-priority entries in the last `SYSTEMD_JOURNAL_LINES` (100) journal lines | medium |
+| System | reboot required (`/var/run/reboot-required`) | high |
+| System | `apt-get -s upgrade` reports one or more pending security updates (`check.sh` v4) | medium |
 
 "Real" excludes pseudo and read-only filesystems such as snap loop mounts.
 Docker (exited containers) is reported on a best-effort basis when readable; it is
-not a v1 requirement (D8). Candidate checks for later: swap, firewall state,
-service restart counts, pending security updates, time sync, certificate expiry,
-backup age.
+not a v1 requirement (D8). Pending apt security updates also feed the dashboard
+status "Updates needed" (D13). Candidate checks for later: swap, firewall state,
+service restart counts, time sync, certificate expiry, backup age.
 
 **Delivery:** the app installs `check.sh` during onboarding as the SSH user (no
 root needed) and replaces it when the app's bundled version is newer (D2). The
@@ -193,9 +195,10 @@ helpers (§5.3).
 
 Nothing in the app can change a host's state beyond its own footprint:
 
-- The only commands the phone sends are: `bash ~/.stackward/check.sh`; the
-  onboarding steps that install the public key and `check.sh`; the login probe;
-  and key rotation/revocation.
+- The only commands the phone sends are: `bash ~/.stackward/check.sh`;
+  `bash ~/.stackward/inventory.sh`; the onboarding steps that install the
+  public key, `check.sh` and `inventory.sh`; the login probe; and key
+  rotation/revocation.
 - There is no catalog of runnable actions, no "apply" path, no model, and no
   sudoers helper for remediation. Text from the host (messages, advice, unit
   names) is data for display only and is never executed or interpreted.
@@ -226,7 +229,10 @@ Nothing in the app can change a host's state beyond its own footprint:
   enforces invariant 2.
 - Biometric data never leaves the device; it only unlocks local key use.
 - Panic revoke removes the key from hosts it can still reach and wipes all
-  local credentials, pins and results. Key rotation is supported.
+  local credentials, pins and results. Removing a host from the phone (swipe
+  on the dashboard, or delete on host detail) deletes that host's profile,
+  pins, check results, inventory and CVE findings. It does not change the
+  server. Key rotation is supported.
 
 ### 5.4 Connectivity
 
@@ -277,7 +283,10 @@ are world-readable), changes nothing, and prints one JSON document:
   so the 10-second health check stays small and fast.
 - **Updated separately from the check.** A host's inventory is refreshed by its own
   action ("Update inventory"), or as an optional extra step after a check.
-  It uses the same SSH session rules (biometric, D1), with no background runs.
+  The dashboard also has "Update all inventories": one unlock, then each host
+  in turn. That action is separate from the health check and does not download
+  feeds. It uses the same SSH session rules (biometric, D1), with no background
+  runs.
 
 **2. Encrypted inventory store (phone).** One file per host in app-private
 storage, AES-256-GCM. The key is a non-exportable Android Keystore AES key that
@@ -366,9 +375,10 @@ or the feed changes.
 - Packages from repos the feed does not cover (e.g. `pve-*`, `docker-ce`,
   third-party repos) are counted and shown as "not covered".
 
-**Display (D12).** Host detail lists **every applicable CVE** in a
+**Display (D12, D13).** Host detail lists **every applicable CVE** in a
 "Vulnerabilities" section separate from the health issues. Each finding is
-coloured by its severity band: critical, high, medium, low, unscored. Sorting is
+coloured by its severity band: critical, high, medium, low, unscored. The list
+shows "Fix available" first, then "No fix yet"; within each group, sorting is
 by band, then score, with KEV-listed CVEs pinned to the top of their band and
 marked "known exploited". Filters for band and for "fix available". Each finding
 shows its score and source; the section header shows the inventory age and feed
@@ -377,9 +387,12 @@ inventory (> 7 days) or feed (> 3 days) is shown as such, never as "0 CVEs".
 
 On the dashboard, each host shows its CVE count per band (e.g. "2 critical ·
 5 high · 31 other"), with the badge coloured by its worst band and a KEV marker
-if any finding is known exploited. A host counts as
-"has a problem" for the 10-second answer when a critical or KEV-listed CVE has a
-fix available. Without a fix it is still listed, coloured and counted.
+if any finding is known exploited. Missing or outdated CVE data does not change
+the health status; the CVE line says so (including for Ubuntu, which is not
+covered yet). A host is "Updates needed" when apt reports pending security
+updates, or when a critical or KEV-listed CVE has a fix available. Without a
+fix the CVE is still listed, coloured and counted. Status order: unreachable,
+never checked, stale, other issues, updates needed, clean.
 
 ## 6. Key User Stories (v1 acceptance)
 
@@ -432,21 +445,24 @@ The full threat model (assets, trust boundaries, per-threat mitigation and proof
 | Lost or stolen phone | Key needs biometric for every use and is invalidated by biometric re-enrollment; no unattended key use (invariant 2); panic revoke and clearing `authorized_keys` on the host |
 | Installed `check.sh` drifts from the app's version | App replaces it when its bundled version is newer; `scripts/verify_check_sh_sync.sh` guards copies in the repo |
 | Biometric fatigue when checking many hosts | One confirmation unlocks the key for 60 s, so "Check all" asks once (Q1) |
-| Inventory on a lost phone reveals each host's attack surface | AES-GCM with a Keystore key, no backups, deleted by panic revoke (§5.5). Remaining risk: an unlocked phone shows it, there is no app-wide unlock |
+| Inventory on a lost phone reveals each host's attack surface | AES-GCM with a Keystore key, no backups, deleted by panic revoke and by removing the host (§5.5). Remaining risk: an unlocked phone shows it, there is no app-wide unlock |
 | Feed download leaks what the user runs | Only whole bulk files are fetched; no query carries package, version or host data (D9). The download itself still shows that a Stackward-like client uses Debian/Ubuntu feeds |
 | Tampered or poisoned feed hides or invents CVEs | HTTPS only, fixed host list, schema and size checks; feeds are never executed. OSV is unsigned; TLS is the trust anchor (accepted for v1) |
 | False positives from backports, false negatives from uncovered software | Distro feeds with distro version rules, not NVD (D10); uncovered packages and distros are shown as "not covered" |
 | Large first download (Debian ≈ 93 MB, NVD score years up to ≈ 300 MB) | Only releases and CVE-ID years that are needed; confirmation on metered networks; incremental updates afterwards (OSV `modified_id.csv`, NVD `modified` feed); only a score table is stored |
-| Many CVEs bury the important ones | Severity bands, KEV pinned to the top of its band, filters; dashboard shows counts per band |
+| Many CVEs bury the important ones | "Fix available" listed before "No fix yet"; severity bands, KEV pinned to the top of its band, filters; dashboard shows counts per band |
 
 ## 9. Status
 
 The check script, multi-host dashboard and key/host-pinning layer are
-implemented. The 2026-11-12 narrowing (D5–D8) means a large part of the shipped
-app — the older Logs/Analyzer screens, the on-device model, the Proxmox API code,
-the action catalog and its sudoers helper — is to be removed, plus background
-polling (D1). §11 lists that work. Nothing has been verified on a physical device
-yet; the first priority is to find out whether SSH signing works on one (G2).
+implemented. The 2026-11-12 narrowing (D5–D8) is done: the older Logs/Analyzer
+screens, the on-device model, the Proxmox API code, the action catalog, its
+sudoers helper and background polling (D1) are removed. Inventory and CVE scan
+(§5.5, D9–D13) are built with JVM unit tests. On a device, INV-2b and FAIL-5
+passed on 2026-12-08 (build 29); a smoke run on 2026-12-09 (build 30) was on a
+Pixel 8. See the sign-off log in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+Inventory, feed download and the CVE screens are not device-verified. The v1
+gate is D13. Ubuntu CVE support (V7) is the first work after v1.
 
 ## 10. Decisions
 
@@ -466,6 +482,7 @@ yet; the first priority is to find out whether SSH signing works on one (G2).
 | **D10 (2026-12-19, confirmed 2026-12-21) Distro advisories, not NVD** | Match against each distro's own data (via OSV exports, or Canonical OVAL for Ubuntu) with distro version rules. NVD is not used for matching, because of backport false positives and incomplete enrichment. NVD feeds are used only as a fallback source of severity scores (§5.5). CISA KEV is used as a "known exploited" flag. |
 | **D11 (2026-12-19, confirmed 2026-12-21) Distro packages only, rollout order** | First cut: Debian (covers Proxmox VE base), then Ubuntu, then Alpine and the RHEL family, then SUSE. Everything else is shown as not covered. |
 | **D12 (2026-12-21) Show all CVEs, highlighted by score** | Every applicable CVE is listed, coloured by CVSS band (critical/high/medium/low/unscored); the score comes from the distro feed, else NVD, else the distro label (§5.5). The dashboard shows counts per band; a critical or KEV-listed CVE counts as "has a problem" only when a fix is available (refined 2026-12-22). Replaces the 2026-12-19 proposal to flag only KEV-listed CVEs with a fix. |
+| **D13 (2026-12-22) Updates needed, fix-first list, update-all, v1 gate** | Dashboard status "Updates needed" when apt reports pending security updates (`check.sh`) or a critical / known-exploited CVE has a fix. Order: unreachable, never checked, stale, other issues, updates needed, clean. Missing or outdated CVE data keeps the health status and is said on the CVE line (also for Ubuntu). Host detail lists "Fix available" first, then "No fix yet", each by severity; every CVE is still shown (D12). Dashboard "Update all inventories": one unlock, sequential, separate from the health check, no feed download. v1 acceptance gate, on a signed dogfood build: core scenarios (onboarding, health check, biometric, read-only, inventory, CVE scan, panic revoke) plus jump host, port knock and a short traffic capture. Scenario IDs are in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) §10. Everything else, including the password-sealed key for older phones, is listed as untested and does not block v1. Ubuntu CVE support (V7) is the first work after v1. |
 | Considered, not chosen (2026-11-12) | A tool-calling model with a server-side API, voice control and iOS (issue #103). Different architecture, with a server component to build and secure; revisit only after v1 proves the core job. |
 
 ## 11. Spec ahead of code (status as of 2026-11-20)
@@ -473,7 +490,7 @@ yet; the first priority is to find out whether SSH signing works on one (G2).
 | # | Gap | Where |
 |---|---|---|
 | G1 ✅ | Remove background SSH: per-host "Auto 4h" polling (`CheckWorker`, `PollingMode`), critical notifications (`CheckNotifier`, `POST_NOTIFICATIONS`), and the hourly `LogDigestWorker` | `check/`, `logs/`, `ui/dashboard/`, manifest — **done** (#119) |
-| G2 ⚠️ | Bind SSH signing to the user's presence. **Built** (#131): the Keystore key needs a strong biometric and stays usable for a 60 s unlock window (Q1); phones without one use a password-sealed key (Q2). **Not yet verified on a device** (ACCEPTANCE INV-2b, FAIL-5, FAIL-6; #85). | `crypto/AgentKeyManager`, `security/AppUnlock`, `ui/security/BiometricGate` |
+| G2 ⚠️ | Bind SSH signing to the user's presence. **Built** (#131): the Keystore key needs a strong biometric and stays usable for a 60 s unlock window (Q1); phones without one use a password-sealed key (Q2). **INV-2b and FAIL-5 passed on a device** (2026-12-08, build 29; sign-off log in ACCEPTANCE.md; #85). FAIL-6 (password-sealed key) is untested and does not block v1 (D13). | `crypto/AgentKeyManager`, `security/AppUnlock`, `ui/security/BiometricGate` |
 | G3 ✅ | Onboarding installs `check.sh` (bundled as an app asset) and refreshes it when the bundled version is newer; extend `scripts/verify_check_sh_sync.sh` to cover the bundled copy | `onboarding/OnboardingFlow` — **done** (#122) |
 | G4 ✅ | Delete the stale bundled `assets/scripts/bootstrap_linux.sh` and the unused `BootstrapRunner` | `app/src/main/assets/scripts/`, `onboarding/` — **done** (#117) |
 | R1 ✅ | **Remove the older subsystems (D6, D7, D8):** Logs and Analyzer screens, `logs/`, `inference/` (incl. the MediaPipe dependency and model download), `proxmox/`, `permissions/` tiering (`PermissionEngine`, `CapabilityPack`, `Tier1Rules`), related Settings and navigation | `ui/`, `logs/`, `inference/`, `proxmox/`, `permissions/`, `build.gradle.kts` — **done** (#117) |
@@ -482,7 +499,7 @@ yet; the first priority is to find out whether SSH signing works on one (G2).
 | R4 ✅ | Dashboard honesty: unreachable and stale states, "check all" | `ui/dashboard/` — **done** (#121) |
 | R5 ✅ | Docs: after R1/R2, update `docs/ARCHITECTURE.md`, `docs/PHASES.md`, `docs/USER_STORIES.md`, `docs/ACCEPTANCE.md` and the README so they describe only what ships | docs — **done** (this docs pass) |
 
-**CVE scan (§5.5, D9–D12, confirmed 2026-12-21): V1–V6 and V8 built, not device-verified; V7 open**
+**CVE scan (§5.5, D9–D13, confirmed 2026-12-21): V1–V6 and V8 built, not device-verified; V7 open (first work after v1)**
 
 | # | Gap | Where |
 |---|---|---|
@@ -492,8 +509,8 @@ yet; the first priority is to find out whether SSH signing works on one (G2).
 | V4 ✅ | Feed sync: OSV Debian bulk + incremental, KEV, NVD score years + `modified` feed (score table only); size caps, schema checks, SQLite store, feed age | `vuln/` |
 | V4b ✅ | Severity resolver: distro CVSS → NVD Primary → CNA → distro label → unscored; CVSS band mapping; tests | `vuln/` |
 | V5 ✅ | Scanner (pure function) + fixtures, including kernel and "not covered" handling | `vuln/` |
-| V6 ✅ | UI: "Update inventory", "Update vulnerability data", Vulnerabilities section with severity colours, filters, dashboard counts per band (D12) | `ui/dashboard/`, `ui/settings/` |
-| V7 | Ubuntu via Canonical OVAL (streaming XML parser); then Alpine/RHEL family/SUSE via OSV | `vuln/` |
+| V6 ✅ | UI: "Update inventory", "Update all inventories", "Update vulnerability data", Vulnerabilities section with "Fix available" then "No fix yet", severity colours, filters, dashboard counts per band, "Updates needed" (D12, D13) | `ui/dashboard/`, `ui/settings/` |
+| V7 | Ubuntu via Canonical OVAL (streaming XML parser); then Alpine/RHEL family/SUSE via OSV. First work after v1 (D13). | `vuln/` |
 | V8 ✅ | Docs: THREAT_MODEL (inventory asset, feed trust boundary), ARCHITECTURE, ACCEPTANCE, README | `docs/` |
 
 **Decided 2026-11-14**

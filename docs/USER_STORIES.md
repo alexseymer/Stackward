@@ -17,9 +17,10 @@ the v1 release gate — is [ACCEPTANCE.md](ACCEPTANCE.md).** The ✅ marks below
 > for the not-yet-built parts (G3, G4) are marked ❌.
 >
 > **2026-12-22:** Epic L records the software inventory and CVE scan
-> ([PRD §5.5](../PRD.md#55-software-inventory-and-cve-scan)). It is built,
+> ([PRD §5.5](../PRD.md#55-software-inventory-and-cve-scan), D13). It is built,
 > including the screens, but not verified on a device. See
-> [ACCEPTANCE.md](ACCEPTANCE.md) `CVE-*`.
+> [ACCEPTANCE.md](ACCEPTANCE.md) `CVE-*`. INV-2b and FAIL-5 passed on a device
+> (2026-12-08, build 29).
 
 Epics G–J below are the current primary flow (Lookout: dashboard, check.sh,
 risk-gated actions). Epics A–F describe the pre-pivot log/Gemma subsystem —
@@ -71,10 +72,10 @@ run a check immediately — I don't have to run an admin script as root first.
 
 | AC | Status |
 |----|--------|
-| Onboarding installs `~/.stackward/check.sh` as the SSH user (no root needed) | ❌ (today only the SSH key is installed; `check.sh` comes from the admin-run `bootstrap_linux.sh`) |
-| The app refreshes the installed copy when its bundled version is newer | ❌ |
-| `verify_check_sh_sync.sh` also covers the app's bundled copy | ❌ |
-| First check on a freshly onboarded host succeeds without the admin script | ❌ |
+| Onboarding installs `~/.stackward/check.sh` as the SSH user (no root needed) | ✅ |
+| The app refreshes the installed copy when its bundled version is newer | ✅ |
+| `verify_check_sh_sync.sh` also covers the app's bundled copy | ✅ |
+| First check on a freshly onboarded host succeeds without the admin script | ✅ (built; ONB-1 not device-verified) |
 
 **PRD reference:** [§5.1 Delivery](../PRD.md#51-the-check-script-stackwardchecksh), gap G3.
 
@@ -88,9 +89,9 @@ or in my pocket.
 
 | AC | Status |
 |----|--------|
-| Each check/action session is preceded by a biometric confirmation | ❌ (the Keystore key requires one per use, but the signing path never drives the prompt — gap G2, **verify on a device**) |
+| Each check/action session is preceded by a biometric confirmation | ✅ (INV-2b and FAIL-5 passed on a device 2026-12-08, build 29) |
 | No scheduled/background code opens SSH sessions | ✅ (workers removed; old jobs cancelled once on upgrade) |
-| Devices that can't make a biometric-bound key are refused or clearly warned | ❌ (today: silent software-key fallback — open question Q2) |
+| Devices that can't make a biometric-bound key are refused or clearly warned | ✅ (password-sealed key, Q2; FAIL-6 untested, not blocking v1) |
 
 **PRD reference:** [§1 invariant 2](../PRD.md#1-summary), gaps G1/G2.
 
@@ -98,11 +99,13 @@ or in my pocket.
 
 ## Epic L — Software inventory and CVE scan
 
-Built with JVM unit tests, including the screens (PRD §11 V6). ✅ below means
-built; the screens have no automated tests. Nothing has been verified on a physical device.
+Built with JVM unit tests, including the screens (PRD §11 V6, D13). ✅ below means
+built; the screens have no automated tests. Inventory, feed download and the CVE
+screens have not been verified on a physical device.
 Only Debian 10–14 is covered; Proxmox VE reports as Debian, and its `pve-*` /
 `proxmox-*` packages and running `*-pve` kernel are not covered. Ubuntu and other
-distros are reported as not covered.
+distros are reported as not covered. Ubuntu CVE support (V7) is the first work
+after v1.
 
 ### L1 — Update a host's inventory
 
@@ -115,7 +118,8 @@ from the 10-second health check, so the phone knows what is installed.
 | The app bundles the same script; `verify_check_sh_sync.sh` fails if the copies drift | ✅ |
 | Onboarding installs and refreshes `~/.stackward/inventory.sh` like `check.sh` | ✅ (`InventoryRunnerTest`, `InventoryScriptBundleTest`) |
 | Host detail has "Update inventory"; it uses the same biometric SSH rules as a check | ✅ |
-| The inventory is stored encrypted per host and is deleted by panic revoke | ✅ (`VulnStoreTest`, `VulnServiceTest`) |
+| Dashboard has "Update all inventories": one unlock, sequential, separate from the health check, no feed download | ✅ |
+| The inventory is stored encrypted per host and is deleted by panic revoke and by removing the host | ✅ (`VulnStoreTest`, `VulnServiceTest`; `removeProvisionedHost` → `forgetHost`) |
 
 **PRD reference:** [§5.5](../PRD.md#55-software-inventory-and-cve-scan), gaps V1, V2, V6.
 
@@ -153,10 +157,27 @@ like "0 CVEs".
 | Severity: NVD Primary, else CNA, else Debian urgency label, else unscored | ✅ (`SeverityTest`; Debian OSV has no CVSS) |
 | Missing feed, empty inventory, stale inventory (> 7 days) or stale feed (> 3 days) is a distinct state | ✅ (`VulnScannerTest`, `VulnDisplayTest`) |
 | Host detail has a Vulnerabilities section, separate from health issues, with filters | ✅ (`VulnDisplayTest`) |
+| The list shows "Fix available" first, then "No fix yet", each by severity; every CVE is still shown | ✅ |
 | Dashboard shows CVE counts per band, worst-band colour, KEV marker | ✅ (`VulnDisplayTest`) |
+| Dashboard status "Updates needed" when apt reports pending security updates or a critical / KEV CVE has a fix; missing or outdated CVE data keeps the health status and is said on the CVE line | ✅ |
 | Advice is text I can copy; the app never runs it | ✅ (`Finding.adviceFor`) |
 
-**PRD reference:** [§5.5 Display](../PRD.md#55-software-inventory-and-cve-scan), D12, gaps V5, V6.
+**PRD reference:** [§5.5 Display](../PRD.md#55-software-inventory-and-cve-scan), D12, D13, gaps V5, V6.
+
+---
+
+### L4 — Remove a host
+
+**Story:** As a user, I remove a host from the phone and its inventory and CVE
+findings go with it. The server is unchanged.
+
+| AC | Status |
+|----|--------|
+| Swipe on the dashboard or delete on host detail removes the host after confirmation | ✅ |
+| Removal deletes that host's inventory and CVE findings (`AppContainer.removeProvisionedHost` → `VulnService.forgetHost`) | ✅ |
+| The host's SSH key on the server is not revoked by this action | ✅ |
+
+**PRD reference:** [§5.3](../PRD.md#53-identity-credentials-and-setup), [§5.5](../PRD.md#55-software-inventory-and-cve-scan), ACCEPTANCE CVE-12.
 
 ---
 
