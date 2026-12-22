@@ -15,6 +15,9 @@ import dev.stackward.security.AppUnlock
 import dev.stackward.security.KeyRotationService
 import dev.stackward.security.PanicRevokeService
 import dev.stackward.security.SecuritySettingsRepository
+import dev.stackward.vuln.store.KeystoreBlobCipher
+import dev.stackward.vuln.store.VulnStore
+import java.io.File
 
 class AppContainer(context: Context) {
 
@@ -30,6 +33,10 @@ class AppContainer(context: Context) {
     val checkScriptBundle = CheckScriptBundle(appContext)
     val checkScriptRunner = CheckScriptRunner({ profile, command -> ssh.execute(profile, command) }, checkScriptBundle)
     val checkResultStore = CheckResultStore(appContext)
+    val vulnStore = VulnStore(
+        dir = File(appContext.noBackupFilesDir, "vuln"),
+        cipher = KeystoreBlobCipher(),
+    )
     val auditLogRepository = AuditLogRepository(appContext)
     val keyRotationService = KeyRotationService(
         keyManager = keyManager,
@@ -47,6 +54,7 @@ class AppContainer(context: Context) {
         auditLog = auditLogRepository,
         connectionHealth = connectionHealth,
         checkResultStore = checkResultStore,
+        vulnStore = vulnStore,
     )
     val onboardingFlow = OnboardingFlow(
         context = appContext,
