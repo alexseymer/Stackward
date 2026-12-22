@@ -1,33 +1,47 @@
 package dev.stackward.ui.dashboard
 
-import androidx.compose.foundation.background
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.unit.sp
 import dev.stackward.R
 import dev.stackward.check.HostHealthMapper
+import dev.stackward.ui.theme.DcConfirmDialog
+import dev.stackward.ui.theme.DcDesign
+import dev.stackward.ui.theme.DcOutlinedButton
+import dev.stackward.ui.theme.DcPalette
+import dev.stackward.ui.theme.DcSectionLabel
+import dev.stackward.ui.theme.DcTonalButton
+import dev.stackward.ui.theme.LocalDcPalette
+import dev.stackward.ui.theme.StackwardMonospaceTextStyle
 import dev.stackward.vuln.FeedUpdateState
 import dev.stackward.vuln.FeedUpdateStep
 import dev.stackward.vuln.FindingFilter
@@ -65,7 +79,6 @@ internal fun bandLabel(band: SeverityBand): String = stringResource(
     },
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 fun LazyListScope.vulnSection(
     hasInventory: Boolean?,
     scan: ScanResult?,
@@ -78,36 +91,50 @@ fun LazyListScope.vulnSection(
     onFilter: (FindingFilter) -> Unit,
 ) {
     item(key = "vuln-header") {
+        val dc = LocalDcPalette.current
         Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
             Text(
                 stringResource(R.string.vuln_section_title),
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = DcDesign.DetailIssuesTitleSize,
+                fontWeight = DcDesign.DetailIssuesTitleWeight,
+                lineHeight = 23.4.sp,
+                color = dc.onSurface,
             )
-            Row(
+            Column(
                 modifier = Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(onClick = onUpdateInventory, enabled = !isUpdatingInventory) {
-                    Text(stringResource(R.string.vuln_update_inventory))
+                DcTonalButton(onClick = onUpdateInventory, enabled = !isUpdatingInventory) {
+                    Text(
+                        stringResource(R.string.vuln_update_inventory),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
-                OutlinedButton(
+                DcOutlinedButton(
                     onClick = onUpdateFeeds,
                     enabled = feedUpdate !is FeedUpdateState.Running,
                 ) {
-                    Text(stringResource(R.string.vuln_update_feeds))
+                    Text(
+                        stringResource(R.string.vuln_update_feeds),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
             if (isUpdatingInventory) {
                 Text(
                     stringResource(R.string.vuln_updating_inventory),
-                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = dc.onSurfaceMuted,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
             inventoryError?.let { error ->
                 Text(
                     error,
-                    color = MaterialTheme.colorScheme.error,
+                    color = dc.errorText,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -118,8 +145,10 @@ fun LazyListScope.vulnSection(
     if (hasInventory == null) return
     if (!hasInventory) {
         item(key = "vuln-no-inventory") {
+            val dc = LocalDcPalette.current
             Text(
                 stringResource(R.string.vuln_no_inventory),
+                color = dc.onSurface,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -128,8 +157,10 @@ fun LazyListScope.vulnSection(
 
     if (scan == null) {
         item(key = "vuln-never-scanned") {
+            val dc = LocalDcPalette.current
             Text(
                 stringResource(R.string.vuln_never_scanned),
+                color = dc.onSurface,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -142,22 +173,36 @@ fun LazyListScope.vulnSection(
 
     when (scan.status) {
         ScanStatus.NO_FEED -> item(key = "vuln-no-feed") {
-            Text(stringResource(R.string.vuln_no_feed), modifier = Modifier.padding(top = 8.dp))
+            val dc = LocalDcPalette.current
+            Text(
+                stringResource(R.string.vuln_no_feed),
+                color = dc.onSurface,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
         ScanStatus.UNSUPPORTED_DISTRO -> item(key = "vuln-unsupported") {
+            val dc = LocalDcPalette.current
             Text(
                 stringResource(R.string.vuln_unsupported, scan.reason.orEmpty()),
+                color = dc.onSurface,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
         ScanStatus.NO_PACKAGES -> item(key = "vuln-no-packages") {
-            Text(stringResource(R.string.vuln_no_packages), modifier = Modifier.padding(top = 8.dp))
+            val dc = LocalDcPalette.current
+            Text(
+                stringResource(R.string.vuln_no_packages),
+                color = dc.onSurface,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
         ScanStatus.SCANNED -> {
             if (scan.findings.isEmpty()) {
                 item(key = "vuln-none-known") {
+                    val dc = LocalDcPalette.current
                     Text(
                         stringResource(R.string.vuln_none_known),
+                        color = dc.onSurface,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -168,14 +213,36 @@ fun LazyListScope.vulnSection(
                 val visible = VulnDisplay.filterFindings(scan.findings, filter)
                 if (visible.isEmpty()) {
                     item(key = "vuln-filter-empty") {
+                        val dc = LocalDcPalette.current
                         Text(
                             stringResource(R.string.vuln_filter_empty),
+                            color = dc.onSurface,
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
                 } else {
-                    items(visible, key = { VulnDisplay.findingKey(it) }) { finding ->
-                        FindingRow(finding)
+                    val groups = VulnDisplay.groupByFix(visible)
+                    if (groups.fixable.isNotEmpty()) {
+                        item(key = "vuln-group-fix") {
+                            DcSectionLabel(
+                                text = stringResource(R.string.vuln_group_fix, groups.fixable.size),
+                                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                            )
+                        }
+                        items(groups.fixable, key = { VulnDisplay.findingKey(it) }) { finding ->
+                            FindingCard(finding)
+                        }
+                    }
+                    if (groups.noFix.isNotEmpty()) {
+                        item(key = "vuln-group-nofix") {
+                            DcSectionLabel(
+                                text = stringResource(R.string.vuln_group_no_fix, groups.noFix.size),
+                                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                            )
+                        }
+                        items(groups.noFix, key = { VulnDisplay.findingKey(it) }) { finding ->
+                            FindingCard(finding)
+                        }
                     }
                 }
             }
@@ -185,6 +252,7 @@ fun LazyListScope.vulnSection(
 
 @Composable
 private fun FeedUpdateStatus(feedUpdate: FeedUpdateState) {
+    val dc = LocalDcPalette.current
     when (feedUpdate) {
         is FeedUpdateState.Running -> {
             val step = when (feedUpdate.step) {
@@ -195,7 +263,9 @@ private fun FeedUpdateStatus(feedUpdate: FeedUpdateState) {
             }
             Text(
                 stringResource(step),
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = dc.onSurfaceMuted,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -204,14 +274,14 @@ private fun FeedUpdateStatus(feedUpdate: FeedUpdateState) {
             if (report.needsInventory) {
                 Text(
                     stringResource(R.string.vuln_needs_inventory),
-                    color = MaterialTheme.colorScheme.error,
+                    color = dc.errorText,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
             if (report.hasFailure) {
                 Text(
                     stringResource(R.string.vuln_update_failed),
-                    color = MaterialTheme.colorScheme.error,
+                    color = dc.errorText,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -222,12 +292,14 @@ private fun FeedUpdateStatus(feedUpdate: FeedUpdateState) {
 @Composable
 private fun ScanHeader(scan: ScanResult) {
     val context = LocalContext.current
+    val dc = LocalDcPalette.current
     val inventoryAge = UiText.age(context, HostHealthMapper.age(scan.inventoryTakenAt, System.currentTimeMillis()))
     Column(modifier = Modifier.padding(top = 8.dp)) {
         Text(
             stringResource(R.string.vuln_inventory_age, inventoryAge),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = dc.onSurfaceMuted,
         )
         val feed = scan.feedAsOf
         Text(
@@ -236,17 +308,22 @@ private fun ScanHeader(scan: ScanResult) {
             } else {
                 stringResource(R.string.vuln_feed_unknown)
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = dc.onSurfaceMuted,
         )
         if (scan.status == ScanStatus.SCANNED) {
             Text(
                 UiText.bandCounts(context, scan.countsByBand),
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = dc.onSurface,
             )
             Text(
                 stringResource(R.string.vuln_kev_count, scan.kevCount),
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = dc.onSurface,
             )
         }
         if (scan.notCoveredPackages.isNotEmpty()) {
@@ -256,15 +333,17 @@ private fun ScanHeader(scan: ScanResult) {
                     scan.notCoveredPackages.size,
                     scan.notCoveredPackages.size,
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.tertiary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = dc.onSurfaceLabel,
             )
         }
         scan.notices.forEach { notice ->
             Text(
                 noticeText(notice),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.tertiary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = dc.onSurfaceLabel,
             )
         }
     }
@@ -325,56 +404,151 @@ private fun FindingFilters(
 }
 
 @Composable
-private fun FindingRow(finding: Finding) {
+private fun FindingCard(finding: Finding) {
     val band = finding.severity.band
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.Top,
+    val dc = LocalDcPalette.current
+    val (badgeBg, badgeFg) = bandBadgeColors(band, dc)
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val advice = finding.advice
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = dc.rowBackground,
+        border = BorderStroke(1.dp, dc.divider),
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .size(12.dp)
-                .background(color = bandColor(band), shape = CircleShape),
-        )
-        Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(color = badgeBg, shape = MaterialTheme.shapes.extraSmall) {
+                    Text(
+                        text = bandLabel(band),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = badgeFg,
+                    )
+                }
+                Text(
+                    text = finding.cveId,
+                    style = StackwardMonospaceTextStyle.copy(fontSize = 13.sp),
+                    color = dc.onSurfaceMuted,
+                )
+            }
             Text(
-                finding.cveId,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                bandLabel(band) + " · " + finding.severity.displayText(),
-                style = MaterialTheme.typography.labelMedium,
+                finding.severity.displayText(),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = dc.onSurfaceMuted,
             )
             Text(
                 stringResource(R.string.vuln_source_package, finding.sourcePackage),
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = dc.onSurface,
             )
             Text(
                 stringResource(R.string.vuln_installed_version, finding.installedVersion),
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = dc.onSurface,
             )
             Text(
                 finding.fixedVersion?.let { stringResource(R.string.vuln_fixed_version, it) }
                     ?: stringResource(R.string.vuln_no_fix),
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                color = dc.onSurface,
             )
             if (finding.kev) {
                 Text(
                     stringResource(R.string.vuln_known_exploited),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = dc.errorText,
                 )
             }
-            SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    finding.advice,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    text = stringResource(R.string.detail_advice_label).uppercase(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.6.sp,
+                    color = dc.onSurfaceMuted,
                 )
+                Surface(
+                    color = dc.codeBlockBg,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = advice,
+                        modifier = Modifier.padding(12.dp),
+                        style = StackwardMonospaceTextStyle.copy(
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.4.sp,
+                        ),
+                        color = dc.onSurface,
+                    )
+                }
+                val adviceCopied = stringResource(R.string.detail_advice_copied)
+                TextButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(advice))
+                        Toast.makeText(
+                            context,
+                            adviceCopied,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = dc.primary)
+                    Text(
+                        stringResource(R.string.action_copy),
+                        color = dc.primary,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun bandBadgeColors(band: SeverityBand, dc: DcPalette): Pair<Color, Color> {
+    val dark = isSystemInDarkTheme()
+    return when (band) {
+        SeverityBand.CRITICAL -> if (dark) {
+            Color(0xFF5C1A16) to Color(0xFFFFB4AB)
+        } else {
+            Color(0xFFFCE8E6) to Color(0xFF8C1D18)
+        }
+        SeverityBand.HIGH -> if (dark) {
+            Color(0xFF5C2E00) to Color(0xFFFFB77A)
+        } else {
+            Color(0xFFFFE9D6) to Color(0xFF8A3B00)
+        }
+        SeverityBand.MEDIUM -> if (dark) {
+            Color(0xFF4A3B00) to Color(0xFFFFE08A)
+        } else {
+            Color(0xFFFFF3CD) to Color(0xFF5F4600)
+        }
+        SeverityBand.LOW -> if (dark) {
+            Color(0xFF1B3A1E) to Color(0xFFA5D6A7)
+        } else {
+            Color(0xFFE8F5E9) to Color(0xFF1B5E20)
+        }
+        SeverityBand.UNSCORED -> dc.codeBlockBg to dc.onSurfaceMuted
     }
 }
 
@@ -383,20 +557,13 @@ fun MeteredDownloadDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.vuln_metered_title)) },
-        text = { Text(stringResource(R.string.vuln_metered_body)) },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.vuln_metered_confirm))
-            }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
+    DcConfirmDialog(
+        title = stringResource(R.string.vuln_metered_title),
+        body = stringResource(R.string.vuln_metered_body),
+        confirmLabel = stringResource(R.string.vuln_metered_confirm),
+        cancelLabel = stringResource(R.string.action_cancel),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 

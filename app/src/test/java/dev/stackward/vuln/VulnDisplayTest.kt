@@ -114,6 +114,51 @@ class VulnDisplayTest {
     }
 
     @Test
+    fun groupByFix_keepsOrderWithinGroupsAndLosesNothing() {
+        val findings = listOf(
+            finding("CVE-C", SeverityBand.CRITICAL, fixed = "1.1"),
+            finding("CVE-H", SeverityBand.HIGH, kev = true, fixed = null),
+            finding("CVE-M", SeverityBand.MEDIUM, fixed = "2.0"),
+            finding("CVE-L", SeverityBand.LOW, fixed = null),
+            finding("CVE-U", SeverityBand.UNSCORED, fixed = "3.0"),
+        )
+        val groups = VulnDisplay.groupByFix(findings)
+        assertEquals(listOf("CVE-C", "CVE-M", "CVE-U"), groups.fixable.map { it.cveId })
+        assertEquals(listOf("CVE-H", "CVE-L"), groups.noFix.map { it.cveId })
+        assertEquals(findings.size, groups.fixable.size + groups.noFix.size)
+        assertEquals(findings.toSet(), (groups.fixable + groups.noFix).toSet())
+    }
+
+    @Test
+    fun groupByFix_emptyInput() {
+        val groups = VulnDisplay.groupByFix(emptyList())
+        assertTrue(groups.fixable.isEmpty())
+        assertTrue(groups.noFix.isEmpty())
+    }
+
+    @Test
+    fun groupByFix_allFixable() {
+        val findings = listOf(
+            finding("CVE-1", SeverityBand.HIGH, fixed = "1.0"),
+            finding("CVE-2", SeverityBand.LOW, fixed = "2.0"),
+        )
+        val groups = VulnDisplay.groupByFix(findings)
+        assertEquals(findings, groups.fixable)
+        assertTrue(groups.noFix.isEmpty())
+    }
+
+    @Test
+    fun groupByFix_noneFixable() {
+        val findings = listOf(
+            finding("CVE-1", SeverityBand.CRITICAL, fixed = null),
+            finding("CVE-2", SeverityBand.MEDIUM, kev = true, fixed = null),
+        )
+        val groups = VulnDisplay.groupByFix(findings)
+        assertTrue(groups.fixable.isEmpty())
+        assertEquals(findings, groups.noFix)
+    }
+
+    @Test
     fun nonZeroBands_omitsEmptyBands() {
         val counts = ScanResult.emptyCounts().toMutableMap()
         counts[SeverityBand.CRITICAL] = 13

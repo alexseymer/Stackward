@@ -142,6 +142,14 @@ object VulnDisplay {
         FindingFilter.KNOWN_EXPLOITED -> findings.filter { it.kev }
     }
 
+    data class FindingGroups(val fixable: List<Finding>, val noFix: List<Finding>)
+
+    /** Splits on a known fixed version; each group keeps the scanner's order. */
+    fun groupByFix(findings: List<Finding>): FindingGroups {
+        val (fixable, noFix) = findings.partition { it.fixedVersion != null }
+        return FindingGroups(fixable, noFix)
+    }
+
     fun dashboardSummary(hasInventory: Boolean, result: ScanResult?): DashboardCveSummary {
         if (!hasInventory) {
             return DashboardCveSummary(
