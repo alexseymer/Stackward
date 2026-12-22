@@ -26,7 +26,7 @@ class CheckScriptParserTest {
         assertEquals(1, result.issues.size)
         assertEquals("high", result.issues[0].severity)
         assertEquals("Find large files with: du -xh / | sort -h | tail", result.issues[0].advice)
-        assertEquals(CheckCoverage("denied", "absent", "ok"), result.coverage)
+        assertEquals(CheckCoverage("denied", "absent", "ok", CheckCoverage.UNKNOWN), result.coverage)
     }
 
     @Test
@@ -36,6 +36,33 @@ class CheckScriptParserTest {
 
         assertNull(result.issues[0].advice)
         assertEquals(CheckCoverage(), result.coverage)
+    }
+
+    @Test
+    fun parse_readsSystemBlock() {
+        val json = """
+            {
+              "version": 3,
+              "timestamp": "t",
+              "hostname": "h",
+              "issues": [],
+              "system": {
+                "os": "Ubuntu 24.04",
+                "kernel": "6.8.0",
+                "uptime_seconds": 100,
+                "reboot_required": true,
+                "updates_total": 2,
+                "updates_security": 1
+              },
+              "coverage": { "journal": "ok", "docker": "absent", "systemd": "ok", "updates": "ok" }
+            }
+        """.trimIndent()
+        val result = CheckScriptParser.parse(json)
+        assertEquals("Ubuntu 24.04", result.system.os)
+        assertEquals(100L, result.system.uptimeSeconds)
+        assertEquals(1, result.system.updatesSecurity)
+        assertEquals(true, result.system.rebootRequired)
+        assertEquals("ok", result.coverage.updates)
     }
 
     @Test

@@ -24,15 +24,17 @@ interface KeyAccess {
     fun unlockWithPassword(alias: String, password: CharArray): Boolean
     /** Call after a successful strong-biometric prompt: Keystore keys sign for [AgentKeyManager.UNLOCK_WINDOW_MS]. */
     fun markBiometricAuthorized()
+    /** Keeps an active unlock session alive across slow SSH (onboarding, install check.sh). */
+    fun extendUnlockSession(alias: String)
 }
 
 /**
- * Manages the agent's Ed25519 SSH keypair.
+ * Manages the agent's SSH keypair.
  *
- * - API 33+ with a strong biometric enrolled: hardware-backed Keystore key that signs for a short window
- *   after a biometric prompt (one fingerprint covers a whole "check all").
- * - Otherwise: a software key sealed under a user password (PBKDF2 + AES-GCM); the decrypted key lives in
- *   memory only for the same window. There is no silent unprotected fallback.
+ * - API 33+ with a strong biometric enrolled: hardware-backed Keystore ECDSA P-256 key (`ecdsa-sha2-nistp256`)
+ *   that signs for a short window after a biometric prompt (one fingerprint covers a whole "check all").
+ * - Otherwise: a software Ed25519 key sealed under a user password (PBKDF2 + AES-GCM); the decrypted key
+ *   lives in memory only for the same window. There is no silent unprotected fallback.
  */
 class AgentKeyManager(
     private val context: Context,
@@ -44,7 +46,7 @@ class AgentKeyManager(
     @Volatile private var biometricAuthorizedUntil = 0L
 
     /** True when a new key must be sealed under a password (no biometric-bound Keystore key possible). */
-    fun needsPasswordForNewKey(): Boolean = !canUseKeystoreEd25519()
+    fun needsPasswordForNewKey(): Boolean = !canUseKeystoreKey()
 
     fun generateKeypair(
         alias: String = KEY_ALIAS,
@@ -57,15 +59,15 @@ class AgentKeyManager(
             throw IllegalStateException("Keypair already exists for alias: $alias")
         }
 
-        if (canUseKeystoreEd25519() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (canUseKeystoreKey() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             try {
                 return generateKeystoreKeypair(alias)
             } catch (error: Exception) {
-                android.util.Log.w(TAG, "Keystore Ed25519 failed", error)
+                android.util.Log.w(TAG, "Keystore ECDSA P-256 failed, falling back to software key", error)
                 deleteKeypair(alias)
             }
         }
-        val pw = password ?: throw IllegalArgumentException("A password is required for a software key")
+        val pw = password ?: throw SoftwareKeyPasswordRequiredException()
         require(PasswordKeyCrypto.isAcceptable(pw)) {
             "Password must be at least ${PasswordKeyCrypto.MIN_PASSWORD_LENGTH} characters"
         }
@@ -83,10 +85,13 @@ class AgentKeyManager(
         if (!hasKeypair(alias)) return null
         if (isKeystoreKey(alias)) {
             if (!isUnlocked(alias)) throw KeyLockedException()
+            extendUnlockSession(alias)
             val entry = keyStore.getEntry(alias, null) as KeyStore.PrivateKeyEntry
             return KeyPair(entry.certificate.publicKey, entry.privateKey)
         }
-        return unlockedKeyPair(alias) ?: throw KeyLockedException()
+        val software = unlockedKeyPair(alias) ?: throw KeyLockedException()
+        extendUnlockSession(alias)
+        return software
     }
 
     fun hasKeypair(alias: String = KEY_ALIAS): Boolean =
@@ -109,6 +114,9 @@ class AgentKeyManager(
 
     fun usesHardwareKeystore(): Boolean = isKeystoreKey(KEY_ALIAS)
 
+    /** Device can create a fingerprint-bound Keystore ECDSA P-256 key (API 33+ and strong biometric enrolled). */
+    fun deviceSupportsFingerprintKey(): Boolean = canUseKeystoreKey()
+
     // --- unlock state -------------------------------------------------------------------------
 
     override fun isPasswordKey(alias: String): Boolean =
@@ -121,6 +129,17 @@ class AgentKeyManager(
 
     override fun markBiometricAuthorized() {
         biometricAuthorizedUntil = System.currentTimeMillis() + UNLOCK_WINDOW_MS
+    }
+
+    override fun extendUnlockSession(alias: String) {
+        val now = System.currentTimeMillis()
+        if (isKeystoreKey(alias) && now < biometricAuthorizedUntil) {
+            biometricAuthorizedUntil = now + UNLOCK_WINDOW_MS
+        }
+        val entry = unlockedKeys[alias] ?: return
+        if (now < entry.second) {
+            unlockedKeys[alias] = entry.first to (now + UNLOCK_WINDOW_MS)
+        }
     }
 
     override fun unlockWithPassword(alias: String, password: CharArray): Boolean {
@@ -167,9 +186,10 @@ class AgentKeyManager(
             alias,
             KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
         ).apply {
-            // Android Keystore Ed25519 uses EC + ECGenParameterSpec("ed25519").
-            setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
-            setDigests(KeyProperties.DIGEST_NONE)
+            // Android Keystore universally backs ECDSA P-256 (secp256r1) in hardware; Ed25519 is not
+            // supported by AndroidKeyStoreProvider on Pixel devices.
+            setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+            setDigests(KeyProperties.DIGEST_SHA256)
             setUserAuthenticationRequired(true)
             setInvalidatedByBiometricEnrollment(true)
             // A strong-biometric prompt authorizes signing for a short window, so one fingerprint
@@ -229,15 +249,15 @@ class AgentKeyManager(
     }
 
     private fun isKeystoreKey(alias: String): Boolean =
-        supportsKeystoreEd25519() && keyStore.containsAlias(alias)
+        supportsKeystoreKey() && keyStore.containsAlias(alias)
 
     private fun softwarePrefs() = SecurePrefs.create(context, PREFS_NAME)
 
-    private fun supportsKeystoreEd25519(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    private fun supportsKeystoreKey(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     /** A Keystore key needs API 33+ and an enrolled strong biometric to authorize it. */
-    private fun canUseKeystoreEd25519(): Boolean {
-        if (!supportsKeystoreEd25519()) return false
+    private fun canUseKeystoreKey(): Boolean {
+        if (!supportsKeystoreKey()) return false
         val canAuth = BiometricManager.from(context)
             .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
         return canAuth == BiometricManager.BIOMETRIC_SUCCESS

@@ -31,6 +31,11 @@ class ServerProfileRepository(context: Context) {
 
     fun hasProvisionedHost(): Boolean = loadAll().isNotEmpty()
 
+    fun delete(profileId: String) {
+        val remaining = loadAll().filterNot { it.id == profileId }
+        persist(remaining)
+    }
+
     fun clearAll() {
         prefs.edit().remove(KEY_PROFILES).apply()
     }

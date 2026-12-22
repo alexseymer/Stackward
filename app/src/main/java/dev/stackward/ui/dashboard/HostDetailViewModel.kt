@@ -6,7 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.stackward.R
 import dev.stackward.StackwardApplication
+import dev.stackward.di.removeProvisionedHost
 import dev.stackward.ui.security.BiometricGate
+import dev.stackward.ui.security.humanizeCheckFailure
+import dev.stackward.ui.security.prepareHostUnlock
 import dev.stackward.check.CheckResult
 import dev.stackward.check.CheckRunResult
 import dev.stackward.onboarding.ServerProfile
@@ -25,6 +28,7 @@ import kotlinx.coroutines.withContext
 data class HostDetailUiState(
     val profile: ServerProfile? = null,
     val result: CheckResult? = null,
+    val ignoredServiceUnits: Set<String> = emptySet(),
     val lastCheckedAt: Long? = null,
     val isChecking: Boolean = false,
     val error: String? = null,
@@ -63,6 +67,8 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 profile = profile,
                 result = profile?.let { p -> container.checkResultStore.load(p.id) },
+                ignoredServiceUnits = profile?.let { p -> container.ignoredServicesRepository.getIgnored(p.id) }
+                    ?: emptySet(),
                 lastCheckedAt = profile?.let { p -> container.checkResultStore.getLastCheckedAt(p.id) },
                 error = profile?.let(::unresolvedFailure),
             )
@@ -72,6 +78,29 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setFindingFilter(filter: FindingFilter) {
         _uiState.update { it.copy(findingFilter = filter) }
+    }
+
+    fun ignoreFailedService(unit: String) {
+        val profileId = _uiState.value.profile?.id ?: return
+        container.ignoredServicesRepository.ignore(profileId, unit)
+        _uiState.update {
+            it.copy(ignoredServiceUnits = container.ignoredServicesRepository.getIgnored(profileId))
+        }
+    }
+
+    fun unignoreFailedService(unit: String) {
+        val profileId = _uiState.value.profile?.id ?: return
+        container.ignoredServicesRepository.unignore(profileId, unit)
+        _uiState.update {
+            it.copy(ignoredServiceUnits = container.ignoredServicesRepository.getIgnored(profileId))
+        }
+    }
+
+    /** Removes a configured host and its local cached state from this phone. */
+    fun deleteHost(onDeleted: () -> Unit) {
+        val profile = _uiState.value.profile ?: return
+        container.removeProvisionedHost(profile)
+        onDeleted()
     }
 
     /** The last failure message, unless a later successful check superseded it. */
@@ -86,8 +115,15 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
         val profile = _uiState.value.profile ?: return
         viewModelScope.launch {
             val app = getApplication<Application>()
-            if (!container.appUnlock.ensureUnlocked(gate, app.getString(R.string.unlock_title), app.getString(R.string.unlock_subtitle))) {
-                _uiState.update { it.copy(error = app.getString(R.string.unlock_cancelled)) }
+            val unlockError = prepareHostUnlock(
+                container = container,
+                gate = gate,
+                appUnlock = container.appUnlock,
+                keyManager = container.keyManager,
+                str = app::getString,
+            )
+            if (unlockError != null) {
+                _uiState.update { it.copy(error = unlockError) }
                 return@launch
             }
             _uiState.update { it.copy(isChecking = true, error = null) }
@@ -103,11 +139,12 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
                 is CheckRunResult.Locked -> {
-                    _uiState.update { it.copy(isChecking = false, error = app.getString(R.string.unlock_cancelled)) }
+                    _uiState.update { it.copy(isChecking = false, error = app.getString(R.string.msg_key_locked)) }
                 }
                 is CheckRunResult.Failure -> {
-                    container.checkResultStore.saveFailure(profile.id, outcome.message)
-                    _uiState.update { it.copy(isChecking = false, error = outcome.message) }
+                    val message = humanizeCheckFailure(outcome.message, app::getString)
+                    container.checkResultStore.saveFailure(profile.id, message)
+                    _uiState.update { it.copy(isChecking = false, error = message) }
                 }
             }
         }
@@ -117,8 +154,15 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
         val profile = _uiState.value.profile ?: return
         viewModelScope.launch {
             val app = getApplication<Application>()
-            if (!container.appUnlock.ensureUnlocked(gate, app.getString(R.string.unlock_title), app.getString(R.string.unlock_subtitle))) {
-                _uiState.update { it.copy(inventoryError = app.getString(R.string.unlock_cancelled)) }
+            val unlockError = prepareHostUnlock(
+                container = container,
+                gate = gate,
+                appUnlock = container.appUnlock,
+                keyManager = container.keyManager,
+                str = app::getString,
+            )
+            if (unlockError != null) {
+                _uiState.update { it.copy(inventoryError = unlockError) }
                 return@launch
             }
             _uiState.update { it.copy(isUpdatingInventory = true, inventoryError = null) }
@@ -129,7 +173,7 @@ class HostDetailViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 is InventoryUpdateResult.Locked -> {
                     _uiState.update {
-                        it.copy(isUpdatingInventory = false, inventoryError = app.getString(R.string.unlock_cancelled))
+                        it.copy(isUpdatingInventory = false, inventoryError = app.getString(R.string.msg_key_locked))
                     }
                 }
                 is InventoryUpdateResult.Failure -> {

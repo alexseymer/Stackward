@@ -17,9 +17,15 @@ class BiometricGate(
     private val activity: FragmentActivity,
 ) : UserPresenceGate {
 
+    private val biometricManager get() = BiometricManager.from(activity)
+
+    /** [BiometricManager.canAuthenticate] for [BiometricManager.Authenticators.BIOMETRIC_STRONG]. */
+    fun strongBiometricStatus(): Int =
+        BiometricDiagnostics.strongStatus(biometricManager)
+
     override suspend fun authenticate(title: String, subtitle: String): Boolean {
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
-        if (BiometricManager.from(activity).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+        if (strongBiometricStatus() != BiometricManager.BIOMETRIC_SUCCESS) {
             return false
         }
 

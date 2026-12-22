@@ -235,6 +235,11 @@ class VulnService(
         }
     }
 
+    /** Deletes a removed host's inventory and findings. Call after its profile is deleted. */
+    fun forgetHost(profileId: String) {
+        synchronized(stateLock) { vulnStore.clear(profileId) }
+    }
+
     /** Publishes [state] unless [cancelAndClear] ended the run that started at [started]. */
     private fun publish(started: Int, state: FeedUpdateState) {
         synchronized(stateLock) {

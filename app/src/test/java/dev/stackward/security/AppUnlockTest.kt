@@ -20,6 +20,7 @@ class AppUnlockTest {
         override fun unlockWithPassword(alias: String, password: CharArray): Boolean =
             (String(password) == this.password).also { if (it) unlocked = true }
         override fun markBiometricAuthorized() { biometricMarks++; unlocked = true }
+        override fun extendUnlockSession(alias: String) = Unit
     }
 
     private class FakeGate(var allow: Boolean = true) : UserPresenceGate {

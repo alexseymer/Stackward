@@ -27,6 +27,7 @@ object CheckScriptParser {
                 issues = json.getJSONArray("issues").toIssues(),
                 coverage = json.optJSONObject("coverage")?.toCoverage() ?: CheckCoverage(),
                 scriptVersion = json.optInt("version", 0),
+                system = json.optJSONObject("system")?.toSystemInfo() ?: CheckSystemInfo(),
             )
         } catch (error: JSONException) {
             throw CheckScriptParseException("check.sh JSON missing expected field: ${error.message}")
@@ -53,12 +54,14 @@ object CheckScriptParser {
                 }
             },
         )
+        put("system", result.system.toJson())
         put(
             "coverage",
             JSONObject().apply {
                 put("journal", result.coverage.journal)
                 put("docker", result.coverage.docker)
                 put("systemd", result.coverage.systemd)
+                put("updates", result.coverage.updates)
             },
         )
     }.toString()
@@ -81,5 +84,32 @@ object CheckScriptParser {
         journal = optString("journal", CheckCoverage.UNKNOWN),
         docker = optString("docker", CheckCoverage.UNKNOWN),
         systemd = optString("systemd", CheckCoverage.UNKNOWN),
+        updates = optString("updates", CheckCoverage.UNKNOWN),
     )
+
+    private fun JSONObject.toSystemInfo() = CheckSystemInfo(
+        os = optString("os", ""),
+        kernel = optString("kernel", ""),
+        uptimeSeconds = if (has("uptime_seconds") && !isNull("uptime_seconds")) {
+            getLong("uptime_seconds")
+        } else {
+            null
+        },
+        rebootRequired = optBoolean("reboot_required", false),
+        updatesTotal = if (has("updates_total") && !isNull("updates_total")) getInt("updates_total") else null,
+        updatesSecurity = if (has("updates_security") && !isNull("updates_security")) {
+            getInt("updates_security")
+        } else {
+            null
+        },
+    )
+
+    private fun CheckSystemInfo.toJson() = JSONObject().apply {
+        put("os", os)
+        put("kernel", kernel)
+        uptimeSeconds?.let { put("uptime_seconds", it) }
+        put("reboot_required", rebootRequired)
+        updatesTotal?.let { put("updates_total", it) }
+        updatesSecurity?.let { put("updates_security", it) }
+    }
 }

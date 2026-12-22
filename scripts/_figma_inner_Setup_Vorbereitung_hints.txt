@@ -1,0 +1,60 @@
+title=Setup Vorbereitung
+len=516977
+styles=1
+
+style="position:fixed;bottom:12px;left:12px;font:13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:#999;background:rgba(255,255,255,0.9);padding:6px 12px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,0.08);z-index:10000;"
+
+TEXT:
+
+
+Setup Vorbereitung
+
+
+
+#__bundler_loading { display: none; }
+
+This page requires JavaScript to display.
+
+
+Loading Setup Vorbereitung...
+
+Unpacking...
+
+{const t=c[e];try{const o=atob(t.data);const n=new Uint8Array(o.length);for(let i=0;i
+window.__resources = "+JSON.stringify(U).replace(/
+";const x=d.match(/
+
+
+
+[]
+
+"
+\n
+\n
+\n
+Setup Vorbereitung
+\n
+\n
+\n
+\n
+\n
+\n
+\n
+\nbody{margin:0}\n
+\n
+\n
+\n
+Stackward Setup
+Empfohlen: eigener Benutzer mit minimalen Rechten
+Als Admin auf dem Host ausführen
+sudo adduser stackward-agent
+Befehl kopieren
+Nach dem Anlegen des Users brauchst du einmalig dessen Passwort – wie bei ssh-copy-id.
+Version [versionName] ([versionCode])
+Weiter zu Verbindungsdaten
+\n\n
+\n
+\n
+\nclass Component extends DCLogic {\nrenderVals() {\nreturn {};\n}\n}\n
+\n\n\n
+"

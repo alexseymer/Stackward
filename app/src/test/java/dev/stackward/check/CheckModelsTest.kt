@@ -33,16 +33,19 @@ class CoverageGapsTest {
 
     @Test
     fun coverageGaps_emptyWhenEverythingReadableOrAbsent() {
-        assertEquals(emptyList<String>(), result(CheckCoverage("ok", "absent", "ok")).coverageGaps())
+        assertEquals(emptyList<String>(), result(CheckCoverage("ok", "absent", "ok", "absent")).coverageGaps())
     }
 
     @Test
     fun coverageGaps_namesDeniedSources() {
-        assertEquals(listOf("Journal not readable", "Docker not readable"), result(CheckCoverage("denied", "denied", "ok")).coverageGaps())
+        assertEquals(
+            listOf("Journal not readable", "Docker not readable", "Updates coverage unknown (old check.sh)"),
+            result(CheckCoverage("denied", "denied", "ok")).coverageGaps(),
+        )
     }
 
     @Test
     fun coverageGaps_oldCheckScriptIsNeverAnAllClear() {
-        assertEquals(3, result(CheckCoverage()).coverageGaps().size)
+        assertEquals(4, result(CheckCoverage()).coverageGaps().size)
     }
 }

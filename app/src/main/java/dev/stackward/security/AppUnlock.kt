@@ -44,19 +44,26 @@ class AppUnlock(
     suspend fun ensureUnlocked(gate: UserPresenceGate, title: String, subtitle: String): Boolean =
         mutex.withLock {
             val alias = activeAlias()
-            if (keys.isUnlocked(alias)) return@withLock true
+            if (keys.isUnlocked(alias)) {
+                keys.extendUnlockSession(alias)
+                return@withLock true
+            }
             if (keys.isPasswordKey(alias)) {
                 var wrong = false
                 repeat(MAX_PASSWORD_ATTEMPTS) {
                     val password = ask(PasswordRequest.Mode.UNLOCK, wrong) ?: return@withLock false
                     val ok = keys.unlockWithPassword(alias, password)
                     password.fill('\u0000')
-                    if (ok) return@withLock true
+                    if (ok) {
+                        keys.extendUnlockSession(alias)
+                        return@withLock true
+                    }
                     wrong = true
                 }
                 false
             } else if (gate.authenticate(title, subtitle)) {
                 keys.markBiometricAuthorized()
+                keys.extendUnlockSession(alias)
                 true
             } else {
                 false

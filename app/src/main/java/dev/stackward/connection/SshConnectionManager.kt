@@ -7,12 +7,19 @@ import dev.stackward.security.SecuritySettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import com.hierynomus.sshj.key.KeyAlgorithm
+import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
+import net.schmizz.sshj.common.Factory
 import net.schmizz.sshj.connection.channel.direct.DirectConnection
 import net.schmizz.sshj.connection.channel.direct.Session
+import net.schmizz.sshj.signature.Signature
+import net.schmizz.sshj.signature.SignatureECDSA
 import net.schmizz.sshj.userauth.keyprovider.OpenSSHKeyFile
 import net.schmizz.sshj.userauth.password.PasswordUtils
 import java.io.StringReader
+import java.security.PrivateKey
+import java.security.PublicKey
 import java.util.concurrent.TimeUnit
 
 /**
@@ -281,7 +288,7 @@ class SshConnectionManager(
             keyAlias = keyAlias,
         )
         val tunnel = jumpClient.newDirectConnection(config.host, config.port)
-        val target = SSHClient()
+        val target = createSshClient()
         val verifier = TofuHostKeyVerifier(pinStore, config.host, config.port)
         target.addHostKeyVerifier(verifier)
         target.connectTimeout = CONNECT_TIMEOUT_MS.toInt()
@@ -308,7 +315,7 @@ class SshConnectionManager(
         expectedFingerprint: String?,
         keyAlias: String?,
     ): SSHClient {
-        val client = SSHClient()
+        val client = createSshClient()
         val verifier = TofuHostKeyVerifier(pinStore, config.host, config.port)
         client.addHostKeyVerifier(verifier)
         client.connectTimeout = CONNECT_TIMEOUT_MS.toInt()
@@ -397,6 +404,27 @@ class SshConnectionManager(
         val tunnel: DirectConnection?,
     )
 
+    private fun createSshClient(): SSHClient {
+        val config = DefaultConfig().apply {
+            keyAlgorithms = keyAlgorithms.map { factory ->
+                if (factory.name == "ecdsa-sha2-nistp256") {
+                    object : Factory.Named<KeyAlgorithm> {
+                        override fun getName(): String = factory.name
+                        override fun create(): KeyAlgorithm {
+                            val delegate = factory.create()
+                            return object : KeyAlgorithm by delegate {
+                                override fun newSignature(): Signature = KeystoreFriendlyEcdsa256Signature()
+                            }
+                        }
+                    }
+                } else {
+                    factory
+                }
+            }
+        }
+        return SSHClient(config)
+    }
+
     companion object {
         private const val TAG = "Stackward"
         /** Default agent account username (recommended least-privilege identity). */
@@ -405,6 +433,43 @@ class SshConnectionManager(
         private const val COMMAND_TIMEOUT_MS = 120_000L
         private const val DEFAULT_RETRY_ATTEMPTS = 3
     }
+}
+
+/**
+ * Uses JCA's default provider selection for ECDSA P-256 signing so AndroidKeyStore private keys
+ * are signed by AndroidKeyStore instead of being forced onto BouncyCastle.
+ */
+private class KeystoreFriendlyEcdsa256Signature : Signature {
+    private val delegate = SignatureECDSA("SHA256withECDSA", "ecdsa-sha2-nistp256")
+    private val jcaSignature: java.security.Signature =
+        java.security.Signature.getInstance("SHA256withECDSA")
+    private var verifying = false
+
+    override fun getSignatureName(): String = delegate.signatureName
+
+    override fun initVerify(publicKey: PublicKey) {
+        verifying = true
+        delegate.initVerify(publicKey)
+    }
+
+    override fun initSign(privateKey: PrivateKey) {
+        verifying = false
+        jcaSignature.initSign(privateKey)
+    }
+
+    override fun update(H: ByteArray) {
+        if (verifying) delegate.update(H) else jcaSignature.update(H)
+    }
+
+    override fun update(H: ByteArray, off: Int, len: Int) {
+        if (verifying) delegate.update(H, off, len) else jcaSignature.update(H, off, len)
+    }
+
+    override fun sign(): ByteArray = jcaSignature.sign()
+
+    override fun encode(sig: ByteArray): ByteArray = delegate.encode(sig)
+
+    override fun verify(sig: ByteArray): Boolean = delegate.verify(sig)
 }
 
 private inline fun <T> SSHClient.use(block: (SSHClient) -> T): T {

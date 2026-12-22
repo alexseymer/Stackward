@@ -69,6 +69,10 @@ fun StackwardApp() {
         is AppDestination.HostDetail -> HostDetailScreen(
             viewModel = hostDetailViewModel,
             onBack = { destination = AppDestination.Dashboard },
+            onDeleted = {
+                dashboardViewModel.refresh()
+                destination = AppDestination.Dashboard
+            },
         )
         is AppDestination.Settings -> SettingsScreen(
             viewModel = settingsViewModel,

@@ -1,0 +1,239 @@
+{
+  "artboards": [
+    {
+      "file": "00-overlay-create-pw.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "00-overlay-create-pw · Overlay: Schlüssel anlegen"
+    },
+    {
+      "file": "00-overlay-unlock-pw.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "00-overlay-unlock-pw · Overlay: Schlüssel entsperren"
+    },
+    {
+      "file": "00-overlay-unlock-bio.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "00-overlay-unlock-bio · Overlay: System-Biometrie"
+    },
+    {
+      "file": "01-onb-prep.dc.html",
+      "x": 0,
+      "y": 964,
+      "w": 390,
+      "h": 844,
+      "title": "01-onb-prep · Onboarding: Vorbereitung"
+    },
+    {
+      "file": "02-onb-input-password.dc.html",
+      "x": 470,
+      "y": 964,
+      "w": 390,
+      "h": 1300,
+      "title": "02-onb-input-password · Onboarding: Verbindung (Passwort)"
+    },
+    {
+      "file": "02-onb-input-key.dc.html",
+      "x": 940,
+      "y": 964,
+      "w": 390,
+      "h": 1300,
+      "title": "02-onb-input-key · Onboarding: Verbindung (Key)"
+    },
+    {
+      "file": "02-onb-input-jump.dc.html",
+      "x": 1410,
+      "y": 964,
+      "w": 390,
+      "h": 1460,
+      "title": "02-onb-input-jump · Onboarding: Jump Host"
+    },
+    {
+      "file": "02-onb-pubkey.dc.html",
+      "x": 1880,
+      "y": 964,
+      "w": 390,
+      "h": 1540,
+      "title": "02-onb-pubkey · Onboarding: Schlüssel generiert"
+    },
+    {
+      "file": "03-onb-confirm.dc.html",
+      "x": 0,
+      "y": 2624,
+      "w": 390,
+      "h": 900,
+      "title": "03-onb-confirm · Onboarding: Bestätigen"
+    },
+    {
+      "file": "03-onb-confirm-elevated.dc.html",
+      "x": 470,
+      "y": 2624,
+      "w": 390,
+      "h": 1120,
+      "title": "03-onb-confirm-elevated · Onboarding: Bestätigen (privilegiert)"
+    },
+    {
+      "file": "04-onb-provisioning.dc.html",
+      "x": 940,
+      "y": 2624,
+      "w": 390,
+      "h": 844,
+      "title": "04-onb-provisioning · Onboarding: Installation"
+    },
+    {
+      "file": "05-onb-success.dc.html",
+      "x": 1410,
+      "y": 2624,
+      "w": 390,
+      "h": 844,
+      "title": "05-onb-success · Onboarding: Erfolg"
+    },
+    {
+      "file": "10-dash-empty.dc.html",
+      "x": 0,
+      "y": 3864,
+      "w": 390,
+      "h": 844,
+      "title": "10-dash-empty · Dashboard: leer"
+    },
+    {
+      "file": "11-dash-list.dc.html",
+      "x": 470,
+      "y": 3864,
+      "w": 390,
+      "h": 844,
+      "title": "11-dash-list · Dashboard: Liste"
+    },
+    {
+      "file": "12-dash-checking.dc.html",
+      "x": 940,
+      "y": 3864,
+      "w": 390,
+      "h": 844,
+      "title": "12-dash-checking · Dashboard: Check läuft"
+    },
+    {
+      "file": "20-detail-clean.dc.html",
+      "x": 0,
+      "y": 4828,
+      "w": 390,
+      "h": 844,
+      "title": "20-detail-clean · Host-Detail: sauber"
+    },
+    {
+      "file": "21-detail-issues.dc.html",
+      "x": 470,
+      "y": 4828,
+      "w": 390,
+      "h": 1000,
+      "title": "21-detail-issues · Host-Detail: Issues"
+    },
+    {
+      "file": "22-detail-blind.dc.html",
+      "x": 940,
+      "y": 4828,
+      "w": 390,
+      "h": 844,
+      "title": "22-detail-blind · Host-Detail: Blind Spots"
+    },
+    {
+      "file": "23-detail-error.dc.html",
+      "x": 1410,
+      "y": 4828,
+      "w": 390,
+      "h": 844,
+      "title": "23-detail-error · Host-Detail: Fehler"
+    },
+    {
+      "file": "30-settings.dc.html",
+      "x": 0,
+      "y": 5948,
+      "w": 390,
+      "h": 900,
+      "title": "30-settings · Settings"
+    },
+    {
+      "file": "31-settings-rotate-dialog.dc.html",
+      "x": 470,
+      "y": 5948,
+      "w": 390,
+      "h": 900,
+      "title": "31-settings-rotate-dialog · Settings: Key rotieren"
+    },
+    {
+      "file": "32-settings-panic-dialog.dc.html",
+      "x": 940,
+      "y": 5948,
+      "w": 390,
+      "h": 900,
+      "title": "32-settings-panic-dialog · Settings: Notfall-Widerruf"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "row0",
+      "x": 0,
+      "y": -223,
+      "w": 240,
+      "maxW": 1330,
+      "text": "Overlays",
+      "kind": "title1"
+    },
+    {
+      "id": "row1",
+      "x": 0,
+      "y": 741,
+      "w": 240,
+      "maxW": 2270,
+      "text": "Onboarding – Verbindung",
+      "kind": "title1"
+    },
+    {
+      "id": "row2",
+      "x": 0,
+      "y": 2401,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Onboarding – Bestätigen, Installation, Erfolg",
+      "kind": "title1"
+    },
+    {
+      "id": "row3",
+      "x": 0,
+      "y": 3641,
+      "w": 240,
+      "maxW": 1330,
+      "text": "Dashboard",
+      "kind": "title1"
+    },
+    {
+      "id": "row4",
+      "x": 0,
+      "y": 4605,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Host-Detail",
+      "kind": "title1"
+    },
+    {
+      "id": "row5",
+      "x": 0,
+      "y": 5725,
+      "w": 240,
+      "maxW": 1330,
+      "text": "Settings",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

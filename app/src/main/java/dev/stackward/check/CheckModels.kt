@@ -16,11 +16,22 @@ data class CheckCoverage(
     val journal: String = UNKNOWN,
     val docker: String = UNKNOWN,
     val systemd: String = UNKNOWN,
+    val updates: String = UNKNOWN,
 ) {
     companion object {
         const val UNKNOWN = "unknown"
     }
 }
+
+/** Read-only host facts from the last check (see `system` in check.sh JSON). */
+data class CheckSystemInfo(
+    val os: String = "",
+    val kernel: String = "",
+    val uptimeSeconds: Long? = null,
+    val rebootRequired: Boolean = false,
+    val updatesTotal: Int? = null,
+    val updatesSecurity: Int? = null,
+)
 
 /** Parsed result of one `check.sh` run against a host. */
 data class CheckResult(
@@ -30,6 +41,7 @@ data class CheckResult(
     val coverage: CheckCoverage = CheckCoverage(),
     /** The `version` the host's check.sh reported; 0 for copies that predate versioning. */
     val scriptVersion: Int = 0,
+    val system: CheckSystemInfo = CheckSystemInfo(),
 )
 
 /** Ordinal order is significant: later entries outrank earlier ones. */
@@ -66,6 +78,7 @@ fun CheckResult.coverageGapList(): List<CoverageGap> = buildList {
     gap("Journal", coverage.journal)
     gap("Docker", coverage.docker)
     gap("systemd", coverage.systemd)
+    gap("Updates", coverage.updates)
 }
 
 /**
