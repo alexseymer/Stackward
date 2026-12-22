@@ -3,8 +3,11 @@
 > **Scope narrowed 2026-11-12 ([PRD](../PRD.md) D5–D8):** v1 is a read-only health check
 > for Linux hosts. Scenarios for actions, the on-device model, Proxmox and the older
 > log features were removed; the read-only guarantee (INV-3) replaced the action
-> scenarios. Statuses marked *Built* describe the code **today** (the removal work R1/R2
-> is done); *Verified* stays empty until someone runs the scenario on a device.
+> scenarios. **Inventory and CVE scan** ([PRD §5.5](../PRD.md#55-software-inventory-and-cve-scan),
+> D9–D12) added 2026-12: built, including the screens, with JVM unit tests; nothing
+> of this has been verified on a device.
+> Statuses marked *Built* describe the code **today**; *Verified* stays empty until
+> someone runs the scenario on a device. A JVM test never sets Verified.
 
 This is the definition of "done" for v1. A scenario passes only when it has been
 **run on a real phone against a real host** and the result is recorded. Code that
@@ -29,7 +32,7 @@ code it covers (the sign-off log shows the build it was last verified on).
 
 Scenario IDs are stable: `INV` (product invariants), `ONB` (onboarding), `CHK`
 (running a check), `ACT` (actions, removed in v1), `FAIL` (failure handling), `SEC` (recovery and
-security), `Q` (quality). Open issues reference them.
+security), `CVE` (software inventory and CVE scan), `Q` (quality). Open issues reference them.
 
 ## 2. Test setup
 
@@ -51,10 +54,10 @@ promises the app makes; most of them are currently untested.
 
 | ID | Scenario | Pass criteria | Built | Verified |
 |---|---|---|---|---|
-| **INV-1** | **Nothing leaves the device.** *Given* the phone is behind the observer, *when* I onboard, run checks, run check all, and rotate the key, *then* … | The only destinations contacted are the test hosts/bastion (and DNS for their names). No analytics, no cloud endpoints. | ✅ (no model download, no network code besides SSH) | ⬜ |
+| **INV-1** | **Nothing about the infrastructure leaves the device.** *Given* the phone is behind the observer, *when* I onboard, run checks, run check all, rotate the key, and update inventory and vulnerability data, *then* … | SSH goes only to the test hosts/bastion (and DNS for their names). The only other destinations allowed are the public feed hosts `storage.googleapis.com`, `www.cisa.gov` and `nvd.nist.gov`, fetching whole files with no query string. No package name, version, hostname or inventory is sent. No analytics. | ⚠️ (SSH path has no other host traffic; `HttpsFetcher` allowlists those three hosts and rejects query strings — `HttpsFetcherTest`. Feed sync is not yet called from the UI. Device ⬜) | ⬜ |
 | **INV-2** | **No SSH without me present.** *Given* auto-polling was enabled in an older build and I upgrade, *when* the app is closed and the phone locked for 24 h, *then* … | Zero `stackward-agent` logins in the hosts' `auth.log` for the whole period; `adb shell dumpsys jobscheduler` lists no Stackward jobs; no notification posted. | ⚠️ (workers removed in #119 and old jobs cancelled once on upgrade; device ⬜) | ⬜ |
 | **INV-2b** | **Every session follows a biometric prompt.** *When* I tap "Check now" or "Check all", *then* … | A strong-biometric prompt appears before the first SSH connection; one prompt covers "Check all" and any check within the 60 s unlock window (PRD Q1); after the window, the next check prompts again. Cancelling opens no connection (no `auth.log` entry); logcat shows the prompt before the connect. | ⚠️ (60 s unlock window — #131; device ⬜, [#85](https://github.com/alexseymer/Stackward/issues/85)) | ⬜ |
-| **INV-3** | **Read-only.** *Given* a host with auditd (or `strace -f` on `sshd` children) recording commands and file changes, *when* I onboard, run several checks, rotate the key and use panic revoke, *then* … | The only commands executed are `bash ~/.stackward/check.sh`, the onboarding/login-probe steps, and the key install/rotation/revoke steps. No file changes beyond `~/.stackward/check.sh` and `authorized_keys`. A `check.sh` edited to print a command as `advice`, or to claim anything else, causes nothing to run on the host. | ✅ (no code path executes host text; no sudo helpers — #118, #126) | ⬜ |
+| **INV-3** | **Read-only.** *Given* a host with auditd (or `strace -f` on `sshd` children) recording commands and file changes, *when* I onboard, run several checks, update inventory, rotate the key and use panic revoke, *then* … | The only commands executed are `bash ~/.stackward/check.sh`, `bash ~/.stackward/inventory.sh` (once the app runs it), the onboarding/login-probe steps, and the key install/rotation/revoke steps. No file changes beyond `~/.stackward/check.sh`, `~/.stackward/inventory.sh` and `authorized_keys`. A `check.sh` edited to print a command as `advice`, or inventory/feed text that looks like a command, causes nothing to run on the host or the phone. | ⚠️ (no code path executes host text; no sudo helpers — #118, #126. Onboarding does not yet install or run `inventory.sh`) | ⬜ |
 
 ## 4. Core flow
 
@@ -80,6 +83,23 @@ promises the app makes; most of them are currently untested.
 | **CHK-5** | **No false green from blind spots.** *Given* Host A (agent user not in `systemd-journal`, Docker not readable), *when* I check, *then* … | The result and the dashboard say what could not be read. It is not shown as plain "No issues". | ✅ (`coverage` — #118; device ⬜) | ⬜ |
 | **CHK-6** | **No false alarms from normal Linux quirks.** *Given* a host with snap loop mounts and a mount point containing a quote, *then* … | No disk alert for the loop mounts; valid JSON; a quoted mount name yields valid JSON. | ✅ (fixtures — #120) | ⬜ |
 
+### Inventory and CVE scan
+
+Built, including the screens. Verified stays ⬜ until a device run.
+JVM tests named below prove library and service behaviour, not the Compose screens.
+
+| ID | Scenario | Pass criteria | Built | Verified |
+|---|---|---|---|---|
+| **CVE-1** | **Update inventory.** *Given* a Debian host with `inventory.sh` installed, *when* I tap "Update inventory" and confirm with biometric, *then* … | The phone runs `bash ~/.stackward/inventory.sh` over SSH, stores the result encrypted, and shows the inventory age. The 10-second health check is a separate action. | ✅ (`InventoryRunnerTest`, `VulnServiceTest.updateInventory_savesThenRescans`; screen untested) | ⬜ |
+| **CVE-2** | **Update vulnerability data.** *When* I tap "Update vulnerability data", *then* … | The phone fetches Debian OSV, CISA KEV and the needed NVD score files over HTTPS, shows feed age, and contacts no host. | ✅ (`FeedSyncTest`, `VulnServiceTest`; a metered network asks for confirmation first; screen untested) | ⬜ |
+| **CVE-3** | **Debian scan finds known issues.** *Given* a Debian 12 inventory with a package below a known fixed version, and a synced feed, *then* … | Host detail lists the CVE with package, installed version, fixed version or "no fix yet", score and source, and copyable advice. Advice is never executed. | ✅ (`VulnScannerTest.fixedVulnerableNoFixAndIntroducedAfterInstalled`; screen untested) | ⬜ |
+| **CVE-4** | **Only Debian 10–14 is covered.** *Given* inventories from Debian 12, Ubuntu, and Debian sid, *then* … | Debian 12 is scanned. Ubuntu and sid are shown as not covered, never as "0 CVEs". | ✅ (`DistroMappingTest`, `VulnScannerTest.unsupportedDistros_ubuntuRaspbianArchSid`; screen untested) | ⬜ |
+| **CVE-5** | **Proxmox packages and kernel are not covered.** *Given* a Proxmox VE host (reports as Debian) with `pve-manager` installed and a running `*-pve` kernel, *then* … | Debian packages are scanned; `pve-*` / `proxmox-*` appear as not covered; kernel CVEs are not reported for the running Proxmox kernel. | ✅ (`VulnScannerTest.proxmoxNotCoveredHeuristic`, `kernelCves_onlyForARunningDebianKernel`; screen untested) | ⬜ |
+| **CVE-6** | **No false all-clear.** *Given* no inventory, no feed, a feed older than 3 days, or an inventory older than 7 days, *then* … | The host is not shown as having 0 CVEs. The missing or stale state is visible, with ages. | ✅ (`VulnScannerTest.noFeed_whenLastSyncMissing`, `feedStaleAndInventoryStale_boundaries`; `VulnDisplayTest.storedResult_becomesOutdatedAfterTheScan`, `dashboard_incompleteFeedIsFlagged`; screen untested) | ⬜ |
+| **CVE-7** | **Dashboard counts.** *Given* a scanned host with mixed bands and a KEV finding, *then* … | The row shows counts per band, coloured by the worst band, with a KEV marker. A critical or KEV finding counts as "has a problem". | ✅ (`VulnDisplayTest.dashboard_scannedUsesHasProblemOnlyFromScanResult`; screen untested) | ⬜ |
+| **CVE-8** | **Feed request leaks no inventory.** *Given* the observer watching feed traffic, *when* I update vulnerability data, *then* … | Requests are HTTPS GETs of whole files to the three allowlisted hosts, with no query string and no package, version or hostname. | ⚠️ (`HttpsFetcherTest`, `FeedSyncTest.incremental_fetchesOnlyChangedDebianIds`; device network audit ⬜) | ⬜ |
+| **CVE-9** | **Inventory encrypted at rest.** *When* I inspect app storage after an inventory update, *then* … | Inventory and findings files are not plaintext JSON; they live under app-private storage; backup is disabled. | ⚠️ (`VulnStoreTest` with a JVM cipher stand-in; `allowBackup="false"`; Keystore path not device-verified) | ⬜ |
+
 ### Actions
 
 Removed from v1 (PRD D5). The app runs no actions; see INV-3 for the read-only guarantee.
@@ -102,7 +122,7 @@ thing that is wrong.
 
 | ID | Scenario | Pass criteria | Built | Verified |
 |---|---|---|---|---|
-| **SEC-1** | **Panic revoke.** *When* I trigger it on the phone, *then* … | Server-side key removed where reachable; all local keys, profiles, pins, results and audit entries gone; the app returns to onboarding. | ✅ | ⬜ |
+| **SEC-1** | **Panic revoke.** *When* I trigger it on the phone, *then* … | Server-side key removed where reachable; all local keys, profiles, pins, results, inventory, findings and audit entries gone; the app returns to onboarding. | ⚠️ (`PanicRevokeService` calls `VulnStore.clearAll`; device ⬜) | ⬜ |
 | **SEC-2** | **Lost phone.** *When* an admin clears `~stackward-agent/.ssh/authorized_keys` on a host (see `docs/INSTALL.md`), *then* … | The phone can no longer log in to that host (verify from the phone). | ✅ | ⬜ |
 | **SEC-3** | **Key rotation.** *When* I rotate the key, *then* … | The new key works, the old one is rejected by the host. | ✅ | ⬜ |
 | **SEC-5** | **Audit log.** *When* I rotate the key, then export the log, *then* … | Every key rotation, panic revoke and elevation acknowledgment appears with time, command and outcome. | ✅ | ⬜ |
@@ -139,9 +159,11 @@ v1 is acceptable when **all** of these are Verified ✅ on the current release b
 - `FAIL-1`, `FAIL-2`, `FAIL-5`, `FAIL-6`.
 - `SEC-1`, `SEC-2`.
 - `Q-3`, `Q-5`.
+- `CVE-4`, `CVE-6` (honesty of the scan: not covered and missing data are never shown as clean).
 
 Everything else is desirable for v1 but may be waived explicitly, with the waiver and
-its reason written in the sign-off log.
+its reason written in the sign-off log. CVE UI scenarios (`CVE-1`–`CVE-3`, `CVE-7`)
+cannot pass until the in-progress screens ship.
 
 ## 11. Where the open work is tracked
 

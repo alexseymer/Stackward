@@ -30,15 +30,18 @@ and **changes nothing on those hosts**. It connects over SSH with a key that nev
 the phone, runs a small read-only script (`~/.stackward/check.sh`) that the app installs
 into the agent user's home, and shows what it found: failed services, full disks, memory
 pressure, journal and Docker trouble, risky SSH settings — plus an explicit list of what
-it could *not* read, so a blind check never looks like an all-clear. No credentials, logs
-or check results leave the device except over your own SSH connection; there is no cloud,
-no telemetry, no on-device model, no background activity and no remediation.
+it could *not* read, so a blind check never looks like an all-clear. Nothing about your
+infrastructure leaves the device except over your own SSH connection. The phone may
+download public vulnerability data as whole bulk files over HTTPS; it never sends a
+package name, version, hostname or inventory to any service ([PRD](PRD.md) invariant 1,
+D9). There is no cloud, no telemetry, no on-device model, no background activity and
+no remediation.
 
 Scope was narrowed on 2026-11-12 ([PRD](PRD.md) decisions D5–D8): earlier builds had risk-gated
 actions, an on-device Gemma summary, Proxmox support and raw log screens. They are removed.
 
 See [STRATEGY.md](STRATEGY.md) for the thesis, [PRD.md](PRD.md) for the full
-product spec (its [§11](PRD.md#11-spec-ahead-of-code-open-work-as-of-2026-11-12)
+product spec (its [§11](PRD.md#11-spec-ahead-of-code-status-as-of-2026-11-20)
 lists where the spec is deliberately ahead of the code),
 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) for the v1 acceptance criteria and release gate,
 [docs/USER_STORIES.md](docs/USER_STORIES.md) for per-story detail,
@@ -53,7 +56,9 @@ Built the Linux way ([docs/PRINCIPLES.md](docs/PRINCIPLES.md)): one job done wel
 and development in the open with frequent releases.
 
 - **Local-first, private.** check.sh runs on your own host; the phone reads its JSON
-  over your own SSH connection. Nothing else is sent anywhere.
+  over your own SSH connection. Nothing about the hosts is sent anywhere. Public
+  vulnerability feeds, when fetched, are whole files; the request carries no package
+  or host data.
 - **Read-only by construction.** The app has no code path that runs anything the host
   tells it to. `advice` text is shown for you to read; there is no Apply button, no catalog
   and no `sudo` helper. See [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
@@ -79,6 +84,15 @@ and development in the open with frequent releases.
   host-key pinning (TOFU), plus optional port knocking.
 - **Hardening** — audit-log export, key rotation, one-tap panic revoke (wipes local state and
   empties the agent's `authorized_keys`).
+- **Software inventory and CVE scan** — `~/.stackward/inventory.sh` lists installed
+  packages; the phone keeps an encrypted per-host inventory and matches it offline
+  against Debian security data (OSV), CISA KEV and NVD scores. Only Debian 10–14 is
+  covered today (Proxmox VE reports as Debian; `pve-*` / `proxmox-*` packages and a
+  running `*-pve` kernel are not covered). Ubuntu and other distros are reported as
+  not covered. Host detail has "Update inventory",
+  "Update vulnerability data" and a Vulnerabilities section; the dashboard shows
+  counts per severity band. Built with JVM unit tests; none of this has been
+  verified on a physical device. See [PRD §5.5](PRD.md#55-software-inventory-and-cve-scan).
 
 ## Status
 
@@ -92,10 +106,12 @@ Read-only health check for Linux hosts; see [PRD.md](PRD.md) for the spec and
 | Dashboard | Health states, staleness, persisted failures, Check all, host detail | ✅ Implemented |
 | Hardening | Key rotation, panic revoke, audit export, TOFU pinning, jump host | ✅ Implemented, ⚠️ not device-verified |
 | Biometric-bound SSH signing | Keystore key requires biometric per use; the signing path may not drive a per-use prompt | ❌ Needs on-device verification ([#85](https://github.com/alexseymer/Stackward/issues/85)) |
+| Inventory + CVE scan | `inventory.sh`, version comparators, encrypted store, Debian/KEV/NVD feed sync, severity resolver, offline scanner, screens, script install during onboarding | ✅ Implemented, JVM-tested, ⚠️ not device-verified. Debian 10–14 only |
 
-CI runs unit tests, lint, shellcheck, the check.sh fixture suite, the check.sh copy-sync guard and
-CodeQL. **Nothing has been verified on a physical device or against a real host yet.** The first
-thing to check on a real phone is whether SSH key signing works. Open work: the
+CI runs unit tests, lint, shellcheck, the check.sh and inventory.sh fixture suites, the
+copy-sync guard (which also compares `inventory.sh` with the app asset) and CodeQL. **Nothing has been verified on a physical device or
+against a real host yet.** The first thing to check on a real phone is whether SSH key
+signing works. Open work: the
 [tracking issue](https://github.com/alexseymer/Stackward/issues/96).
 
 Latest build: see [Releases](https://github.com/alexseymer/Stackward/releases/latest).
@@ -137,8 +153,11 @@ Release builds never include these values.
 
 ## Security model, in short
 
-**Invariants:** nothing leaves the device except over your own SSH (no cloud, no telemetry);
-no SSH session starts without you present (no background checks, no notifications); the app
+**Invariants:** nothing about the user's infrastructure leaves the device except over
+your own SSH (no cloud, no telemetry). The one inbound exception is a bulk HTTPS
+download of public vulnerability data; the phone never sends a package name, version,
+hostname or inventory to any service ([PRD](PRD.md) invariant 1, D9). No SSH session
+starts without you present (no background checks, no notifications); the app
 changes nothing on hosts except its own `~/.stackward/` files and the agent's `authorized_keys`;
 the agent user needs no `sudo`. Text from a host (messages, advice, unit names) is shown, never
 executed. Details and residual risks: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) and
@@ -157,7 +176,7 @@ docs/PHASES.md          Build history and current focus
 docs/INSTALL.md         Installing a build on a Pixel (ADB), lost-phone revoke
 docs/PRINCIPLES.md      The Linux principle: design and process rules
 docs/THREAT_MODEL.md    Assets, trust boundaries, threats and proof
-scripts/                check.sh, admin bootstrap scripts (reviewed before running), release tooling
+scripts/                check.sh, inventory.sh, admin bootstrap scripts (reviewed before running), release tooling
 mcp-servers/            Dev-only MCP server for iterating on check.sh
 .github/workflows/      CI, CodeQL, and the manual Release APK workflow
 app/                    Android app (single :app module, package dev.stackward)

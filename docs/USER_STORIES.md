@@ -11,10 +11,15 @@ the v1 release gate — is [ACCEPTANCE.md](ACCEPTANCE.md).** The ✅ marks below
 **Status key:** ✅ implemented · ⚠️ partial / scaffold · ❌ not yet · 🔮 v1.1 stretch
 
 > **2026-10-23:** [PRD](../PRD.md) was revised (decisions D1–D4) and is ahead
-> of the code in places — see [PRD §11](../PRD.md#11-spec-ahead-of-code-open-work-as-of-2026-11-12).
+> of the code in places — see [PRD §11](../PRD.md#11-spec-ahead-of-code-status-as-of-2026-11-20).
 > Status marks here describe what the **code does today**; stories whose
 > feature the PRD now removes are labelled *to be removed*, and new stories
 > for the not-yet-built parts (G3, G4) are marked ❌.
+>
+> **2026-12-22:** Epic L records the software inventory and CVE scan
+> ([PRD §5.5](../PRD.md#55-software-inventory-and-cve-scan)). It is built,
+> including the screens, but not verified on a device. See
+> [ACCEPTANCE.md](ACCEPTANCE.md) `CVE-*`.
 
 Epics G–J below are the current primary flow (Lookout: dashboard, check.sh,
 risk-gated actions). Epics A–F describe the pre-pivot log/Gemma subsystem —
@@ -88,6 +93,70 @@ or in my pocket.
 | Devices that can't make a biometric-bound key are refused or clearly warned | ❌ (today: silent software-key fallback — open question Q2) |
 
 **PRD reference:** [§1 invariant 2](../PRD.md#1-summary), gaps G1/G2.
+
+---
+
+## Epic L — Software inventory and CVE scan
+
+Built with JVM unit tests, including the screens (PRD §11 V6). ✅ below means
+built; the screens have no automated tests. Nothing has been verified on a physical device.
+Only Debian 10–14 is covered; Proxmox VE reports as Debian, and its `pve-*` /
+`proxmox-*` packages and running `*-pve` kernel are not covered. Ubuntu and other
+distros are reported as not covered.
+
+### L1 — Update a host's inventory
+
+**Story:** As a user, I refresh one host's package list when I choose, separately
+from the 10-second health check, so the phone knows what is installed.
+
+| AC | Status |
+|----|--------|
+| `scripts/inventory.sh` lists dpkg, rpm or apk packages plus OS and kernel, as JSON | ✅ (fixture-tested: `scripts/tests/inventory_sh_test.sh`) |
+| The app bundles the same script; `verify_check_sh_sync.sh` fails if the copies drift | ✅ |
+| Onboarding installs and refreshes `~/.stackward/inventory.sh` like `check.sh` | ✅ (`InventoryRunnerTest`, `InventoryScriptBundleTest`) |
+| Host detail has "Update inventory"; it uses the same biometric SSH rules as a check | ✅ |
+| The inventory is stored encrypted per host and is deleted by panic revoke | ✅ (`VulnStoreTest`, `VulnServiceTest`) |
+
+**PRD reference:** [§5.5](../PRD.md#55-software-inventory-and-cve-scan), gaps V1, V2, V6.
+
+---
+
+### L2 — Update vulnerability data
+
+**Story:** As a user, I download public Debian, KEV and NVD score files onto the
+phone when I choose. The download does not talk to my hosts and does not send my
+inventory.
+
+| AC | Status |
+|----|--------|
+| Feed sync fetches Debian OSV (bulk, then incremental), CISA KEV, and NVD score years | ✅ (`FeedSyncTest`, `VulnServiceTest`) |
+| Requests are HTTPS to an allowlisted host, with no query string | ✅ (`HttpsFetcherTest`) |
+| Size caps reject oversized downloads and zip bombs | ✅ (`LimitedInputStreamTest`, `OsvZipImporterTest`) |
+| Settings (or equivalent) has "Update vulnerability data" and shows feed age | ✅ (Settings and host detail) |
+| On a metered network the app names the download size and asks first | ✅ |
+
+**PRD reference:** [§5.5](../PRD.md#55-software-inventory-and-cve-scan), D9, D10, gaps V4, V6.
+
+---
+
+### L3 — See CVEs for a host
+
+**Story:** As a user, I open a host and see every applicable CVE, coloured by
+severity, with a fixed version when one exists. Missing or stale data never looks
+like "0 CVEs".
+
+| AC | Status |
+|----|--------|
+| Scanner matches by source package with dpkg version rules; Debian 10–14 only | ✅ (`VulnScannerTest`, `DpkgVersionTest`, `DistroMappingTest`) |
+| Proxmox `pve-*` / `proxmox-*` packages and a running `*-pve` kernel are not covered | ✅ (`VulnScannerTest.proxmoxNotCoveredHeuristic`, `kernelCves_onlyForARunningDebianKernel`) |
+| Ubuntu and other distros are not covered, never shown as clean | ✅ (`DistroMappingTest.ubuntu_isPlanned`) |
+| Severity: NVD Primary, else CNA, else Debian urgency label, else unscored | ✅ (`SeverityTest`; Debian OSV has no CVSS) |
+| Missing feed, empty inventory, stale inventory (> 7 days) or stale feed (> 3 days) is a distinct state | ✅ (`VulnScannerTest`, `VulnDisplayTest`) |
+| Host detail has a Vulnerabilities section, separate from health issues, with filters | ✅ (`VulnDisplayTest`) |
+| Dashboard shows CVE counts per band, worst-band colour, KEV marker | ✅ (`VulnDisplayTest`) |
+| Advice is text I can copy; the app never runs it | ✅ (`Finding.adviceFor`) |
+
+**PRD reference:** [§5.5 Display](../PRD.md#55-software-inventory-and-cve-scan), D12, gaps V5, V6.
 
 ---
 

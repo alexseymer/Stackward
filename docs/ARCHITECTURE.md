@@ -1,15 +1,20 @@
 # Stackward — System Architecture
 
-> Describes what the code does **today** (after the read-only narrowing of 2026-11-12, PRD D5–D8).
+> Describes what the code does **today** (after the read-only narrowing of 2026-11-12, PRD D5–D8,
+> and the inventory + CVE scan work of 2026-12, PRD §5.5 / D9–D12).
 > [PRD.md](../PRD.md) is the spec; [THREAT_MODEL.md](THREAT_MODEL.md) covers what can go wrong.
 > Earlier designs (tiered permission engine, on-device Gemma, Proxmox API, risk-gated actions,
 > background polling) were removed; see [PHASES.md](PHASES.md) for that history.
+> The CVE scan is built with JVM unit tests; nothing of it has run on a physical device yet.
 
 ## Overview
 
 One Android module (`:app`, package `dev.stackward`). The phone opens an SSH session to a host,
-runs `bash ~/.stackward/check.sh`, parses its JSON and shows the result. Nothing else is run on
-a host except the app's own onboarding and key-management steps.
+runs `bash ~/.stackward/check.sh`, parses its JSON and shows the result. A second script,
+`~/.stackward/inventory.sh`, lists installed packages for the offline CVE scan; it runs only on "Update inventory". Nothing else is run on a host except the app's own onboarding and
+key-management steps. Public vulnerability feeds are fetched over HTTPS from a fixed host
+list; those requests carry no package, version or hostname. Feed sync runs only on
+"Update vulnerability data".
 
 ```
  phone                                                         host (your own)
@@ -18,13 +23,20 @@ a host except the app's own onboarding and key-management steps.
 │   Dashboard · HostDetail · Onboarding ·      │             │  ~/.ssh/authorized │
 │   Settings                                   │   SSH       │  ~/.stackward/     │
 │        │                                     │ (key from   │    check.sh        │
-│  check/ ── runner, parser, store, health     │  Keystore,  │  (read-only: df,   │
-│        │                                     │  TOFU-pinned│   free, systemctl, │
-│  connection/ ── SSHJ, jump host, knock ──────┼────────────▶│   journalctl,      │
-│        │                                     │  host keys) │   docker ps, ss)   │
-│  crypto/ · security/ · permissions/(audit)   │             └────────────────────┘
-└──────────────────────────────────────────────┘
+│  check/ ── runner, parser, store, health     │  Keystore,  │    inventory.sh    │
+│        │                                     │  TOFU-pinned│  (read-only)       │
+│  connection/ ── SSHJ, jump host, knock ──────┼────────────▶│                    │
+│        │                                     │  host keys) │                    │
+│  vuln/ ── inventory, store, feed, scan       │             └────────────────────┘
+│  crypto/ · security/ · permissions/(audit)   │
+└───────────────┬──────────────────────────────┘
+                │ HTTPS (public bulk files only)
+                ▼
+     storage.googleapis.com · www.cisa.gov · nvd.nist.gov
 ```
+
+Onboarding installs both scripts. A failed `inventory.sh` install is a note, not an onboarding
+failure; "Update inventory" installs or refreshes the script when it is missing or outdated.
 
 ## Packages
 
@@ -36,8 +48,14 @@ a host except the app's own onboarding and key-management steps.
 | `connection/` | `SshConnectionManager` (SSHJ; direct or via jump host; retry with backoff), `TofuHostKeyVerifier` + `HostKeyPinStore` (trust on first use, fail closed on change), `AgentSshKeyProvider` (signs with the Keystore/software key), `ConnectionHealthRepository`. |
 | `onboarding/` | `OnboardingFlow` (login probe → key install → key login verified → check.sh install → profile saved), `PortKnocker`, `ServerProfileRepository`. |
 | `crypto/` | `AgentKeyManager` (Ed25519; Keystore on API 33+, encrypted software key otherwise), `SecurePrefs` (EncryptedSharedPreferences), `SessionSecretVault` (one-time password/PEM, memory only), `OpenSshPublicKeyEncoder`. |
-| `security/` | `KeyRotationService`, `PanicRevokeService`, `AuthorizedKeysCommands` (the only host-side commands besides check.sh; they edit the agent's own `authorized_keys`, no sudo), `SecuritySettingsRepository`. |
+| `security/` | `KeyRotationService`, `PanicRevokeService` (also wipes `VulnStore`), `AuthorizedKeysCommands` (host-side commands besides `check.sh`; they edit the agent's own `authorized_keys`, no sudo), `SecuritySettingsRepository`. |
 | `permissions/` | `AuditLogRepository` (last 200 entries: rotations, revokes, elevation acknowledgments). Historical package name. |
+| `vuln/` | Software inventory and CVE scan ([PRD §5.5](../PRD.md#55-software-inventory-and-cve-scan)). Root of the package: `DpkgVersion`, `RpmVersion`, `ApkVersion`, `VersionScheme`. Subpackages below. `VulnService` connects them to the screens: it updates one inventory, or downloads feeds and rescans every host, one feed run at a time, and saves nothing for a host that was wiped meanwhile. `VulnDisplay` holds the filter and dashboard-summary logic. |
+| `vuln/inventory/` | `Inventory` model and `InventoryParser` (JSON from `inventory.sh`). |
+| `vuln/store/` | `VulnStore` (one AES-256-GCM file per host for inventory and findings, under `noBackupFilesDir/vuln`), `KeystoreBlobCipher` (Keystore AES key, **not** bound to biometric). |
+| `vuln/feed/` | `FeedSync` (Debian OSV bulk + incremental, CISA KEV, NVD yearly score files + `modified`), `HttpsFetcher` (HTTPS, host allowlist, no query strings, `User-Agent: Stackward`), parsers, size caps, `SqliteFeedStore` (unencrypted public data in `stackward_feeds.db`). |
+| `vuln/severity/` | `SeverityResolver` (distro CVSS → NVD Primary → CNA → distro label → unscored) and CVSS bands. |
+| `vuln/scan/` | `DistroMapping` (Debian 10–14 → `Debian:N`; everything else unsupported), `VulnScanner` (pure offline match), `ScanResult` / `Finding`, `FindingsJson`. |
 
 ## Flows
 
@@ -58,30 +76,81 @@ Login probe (detects root / passwordless sudo → explicit acknowledgment, audit
 key install via the one-time password (`SessionSecretVault`, wiped afterwards) → verify key login → TOFU pin → install `check.sh`
 → save profile. The app never runs `bootstrap_linux.sh`; that script is an optional admin tool (journal/Docker read access).
 
+### Inventory and CVE scan
+
+Flow, matching [PRD §5.5](../PRD.md#55-software-inventory-and-cve-scan):
+
+```
+host                         phone
+inventory.sh ──SSH──▶  InventoryParser ──▶ VulnStore (encrypted)
+                                              │
+HTTPS bulk feeds ──▶ FeedSync ──▶ SqliteFeedStore (public)
+                                              │
+                                              ▼
+                                    VulnScanner.scan(inventory, feed)
+                                              │
+                                              ▼
+                                    findings ──▶ VulnStore
+```
+
+1. `inventory.sh` prints one JSON document (OS, kernel, package manager, packages with
+   source name/version, `coverage`). `InventoryParser` turns it into an `Inventory`.
+2. `VulnStore.saveInventory` encrypts it with AES-256-GCM. File names are the SHA-256 of
+   the profile id. AAD binds each blob to that id and to the record kind (`inventory` or
+   `findings`). Panic revoke calls `VulnStore.clearAll` (files deleted, Keystore key
+   destroyed). There is no "remove host" action in the UI today.
+3. `FeedSync.sync` downloads Debian OSV (`Debian/all.zip`, then `modified_id.csv` plus
+   `Debian/<id>.json`), CISA KEV, and NVD yearly score files for the CVE-ID years among
+   the matches, plus `nvdcve-2.0-modified.json.gz`. Only `DEBIAN-CVE-*` records are
+   imported; DSA/DLA entries are skipped. Rows are kept only for the wanted
+   `Debian:N` ecosystems. A half-finished Debian import is marked incomplete.
+4. `VulnScanner.scan` is offline and deterministic. Unsupported distros, missing
+   packages, and a missing feed produce a non-`SCANNED` status with empty findings —
+   never "0 CVEs". Stale inventory (> 7 days), stale feed (> 3 days) and an incomplete
+   feed are notices. A missing Debian release in the local feed is `NO_FEED`, not
+   "0 CVEs". Kernel CVEs are matched only when a `linux-image-*` package is installed
+   and `kernel.release` does not contain `pve`; otherwise the scan adds
+   `KERNEL_NOT_COVERED`. When a Debian kernel is in scope, matching uses
+   `kernel.package_version`. Packages whose names match the Proxmox / Docker
+   heuristic are listed as not covered. Withdrawn OSV entries are skipped.
+5. Severity: Debian OSV records carry no CVSS, so the resolver uses NVD Primary, then
+   CNA, then the Debian urgency label, then unscored.
+
+The UI actions "Update inventory" and "Update vulnerability data", the Vulnerabilities
+section on host detail, and dashboard counts per band are not in the screens yet.
+
 ### Key rotation and panic revoke
 
 Rotation: generate a second key, append it with `AuthorizedKeysCommands.pushKey`, verify login with it, remove the old key's line,
 switch the active alias. Panic revoke: audit-log export, `revokeAll` (empty `authorized_keys`) on the selected host, then wipe local
-keys, profiles, pins, results, settings and the audit log even if the server step failed. Both need a biometric confirmation.
+keys, profiles, pins, results, the vulnerability store, settings and the audit log even if the server step failed. Both need a biometric confirmation.
 
 ## Host side
 
 `scripts/check.sh` is the single source; copies must stay identical (CI: `scripts/verify_check_sh_sync.sh`):
 `scripts/check.sh`, the heredoc in `scripts/bootstrap_linux.sh`, and `app/src/main/assets/check.sh`. Bump the
 `# stackward-check-version:` header on every change. `scripts/tests/check_sh_test.sh` runs it against stubbed commands.
+`scripts/inventory.sh` is the inventory source; the same sync guard compares it with
+`app/src/main/assets/inventory.sh`. Bump `# stackward-inventory-version:` on every change.
+`scripts/tests/inventory_sh_test.sh` runs it against fixture package tools. CI runs both
+fixture suites and the sync guard.
 `bootstrap_linux.sh` (admin-run, optional) adds journal and Docker log read access; it installs no sudo rules.
 
 ## Invariants and where they are enforced
 
 | Invariant (PRD §1) | Enforced by | Checked by |
 |---|---|---|
-| Nothing leaves the device except over your SSH | No other network code; `allowBackup=false` | Review (INV-1 needs a device run) |
+| Nothing about the infrastructure leaves the device except over SSH; public feeds may be downloaded in bulk (D9) | SSH is the only host channel. Feed URLs are a fixed allowlist, HTTPS only, no query strings (`HttpsFetcher.validateFeedUrl`). Inventory is never put on a request. `allowBackup=false`. Feed sync runs only on "Update vulnerability data". | `HttpsFetcherTest`, `FeedSyncTest.incremental_fetchesOnlyChangedDebianIds`; INV-1 needs a device run |
 | No SSH without you present | No scheduler or notification code; `LegacyBackgroundCleanup` | `grep WorkManager` → only the cleanup; INV-2 on device |
-| Read-only | Host text is only displayed; no executor besides the fixed commands | `CheckScriptParserTest`, `AuthorizedKeysCommandsTest`, review |
-| No elevated privileges | No sudo in app commands; no sudoers rules from the bootstrap | `grep sudo app/src/main` |
+| Read-only | Host text is only displayed; no executor besides the fixed commands. Finding `advice` is a string built on the phone. | `CheckScriptParserTest`, `AuthorizedKeysCommandsTest`, review |
+| No elevated privileges | No sudo in app commands; no sudoers rules from the bootstrap. `inventory.sh` uses no sudo. | `grep sudo app/src/main` |
 | Changed host key fails closed | `TofuHostKeyVerifier` | `TofuHostKeyVerifierTest` |
+| Unknown distro is not scanned as clean | `DistroMapping` returns unsupported; scanner status `UNSUPPORTED_DISTRO` | `DistroMappingTest`, `VulnScannerTest.unsupportedDistros_ubuntuRaspbianArchSid` |
+| Missing feed or inventory is not "0 CVEs" | Scanner statuses `NO_FEED`, `NO_PACKAGES`; notices for stale/incomplete data | `VulnScannerTest.noFeed_whenLastSyncMissing`, `noPackages_whenCoverageDenied`, `feedStaleAndInventoryStale_boundaries` |
+| Feed downloads cannot grow without bound | Download caps in `LimitedInputStream`; zip uncompressed/entry caps in `OsvZipImporter` | `LimitedInputStreamTest`, `OsvZipImporterTest` |
+| Inventory at rest is encrypted and bound to the host | `VulnStore` AES-GCM + AAD; files under `noBackupFilesDir` | `VulnStoreTest` (JVM stand-in cipher; Keystore itself is not on the JVM) |
 
 ## Build and CI
 
-Gradle (`:app`), Kotlin + Compose, JDK 17, `compileSdk 37`, `minSdk 28`. CI: unit tests, lint, assemble, shellcheck, check.sh
-fixture tests, copy-sync guard, UI-string guard, CodeQL. Release APKs come from `scripts/release_apk.sh` / the Release APK workflow.
+Gradle (`:app`), Kotlin + Compose, JDK 17, `compileSdk 37`, `minSdk 28`. CI: unit tests, lint, assemble, shellcheck, check.sh and
+inventory.sh fixture tests, copy-sync guard, UI-string guard, CodeQL. Release APKs come from `scripts/release_apk.sh` / the Release APK workflow.
