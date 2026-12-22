@@ -376,8 +376,9 @@ inventory (> 7 days) or feed (> 3 days) is shown as such, never as "0 CVEs".
 
 On the dashboard, each host shows its CVE count per band (e.g. "2 critical ·
 5 high · 31 other"), with the badge coloured by its worst band and a KEV marker
-if any finding is known exploited. A host with a critical or KEV-listed CVE
-counts as "has a problem" for the 10-second answer.
+if any finding is known exploited. A host counts as
+"has a problem" for the 10-second answer when a critical or KEV-listed CVE has a
+fix available. Without a fix it is still listed, coloured and counted.
 
 ## 6. Key User Stories (v1 acceptance)
 
@@ -463,7 +464,7 @@ yet; the first priority is to find out whether SSH signing works on one (G2).
 | **D9 (2026-12-19, confirmed 2026-12-21) Public vulnerability data may be downloaded** | Invariant 1 is narrowed to "nothing about the infrastructure leaves the device". The phone may fetch public feeds in bulk over HTTPS. Per-package API queries (OSV `/v1/query`, NVD API) are not used, because they would send the inventory to a third party. Considered, not chosen: the host downloads feeds (needs internet on every host and a bigger host footprint); matching on the host (turns `inventory.sh` into a scanner and moves feed handling to each host). |
 | **D10 (2026-12-19, confirmed 2026-12-21) Distro advisories, not NVD** | Match against each distro's own data (via OSV exports, or Canonical OVAL for Ubuntu) with distro version rules. NVD is not used for matching, because of backport false positives and incomplete enrichment. NVD feeds are used only as a fallback source of severity scores (§5.5). CISA KEV is used as a "known exploited" flag. |
 | **D11 (2026-12-19, confirmed 2026-12-21) Distro packages only, rollout order** | First cut: Debian (covers Proxmox VE base), then Ubuntu, then Alpine and the RHEL family, then SUSE. Everything else is shown as not covered. |
-| **D12 (2026-12-21) Show all CVEs, highlighted by score** | Every applicable CVE is listed, coloured by CVSS band (critical/high/medium/low/unscored); the score comes from the distro feed, else NVD, else the distro label (§5.5). The dashboard shows counts per band; critical or KEV-listed counts as "has a problem". Replaces the 2026-12-19 proposal to flag only KEV-listed CVEs with a fix. |
+| **D12 (2026-12-21) Show all CVEs, highlighted by score** | Every applicable CVE is listed, coloured by CVSS band (critical/high/medium/low/unscored); the score comes from the distro feed, else NVD, else the distro label (§5.5). The dashboard shows counts per band; a critical or KEV-listed CVE counts as "has a problem" only when a fix is available (refined 2026-12-22). Replaces the 2026-12-19 proposal to flag only KEV-listed CVEs with a fix. |
 | Considered, not chosen (2026-11-12) | A tool-calling model with a server-side API, voice control and iOS (issue #103). Different architecture, with a server component to build and secure; revisit only after v1 proves the core job. |
 
 ## 11. Spec ahead of code (status as of 2026-11-20)

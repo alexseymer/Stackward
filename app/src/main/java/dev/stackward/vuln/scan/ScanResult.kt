@@ -39,9 +39,14 @@ data class ScanResult(
     val feedAsOf: String?,
     val scannedAt: Long,
 ) {
-    /** Critical or KEV-listed findings count as "has a problem" (D12). */
+    /**
+     * A critical or KEV-listed finding counts as "has a problem" only when a fix is available (D12):
+     * otherwise a host stays red with nothing to do. Findings without a fix are still listed and counted.
+     */
     val hasProblem: Boolean
-        get() = findings.any { it.severity.band == SeverityBand.CRITICAL || it.kev }
+        get() = findings.any {
+            it.fixedVersion != null && (it.severity.band == SeverityBand.CRITICAL || it.kev)
+        }
 
     /** Worst band among findings, or null when there are none. */
     val worstBand: SeverityBand?

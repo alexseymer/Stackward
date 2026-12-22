@@ -74,6 +74,23 @@ class VulnDisplayTest {
     }
 
     @Test
+    fun hasProblem_needsAnAvailableFix() {
+        fun problem(vararg findings: Finding) = result(ScanStatus.SCANNED, findings = findings.toList()).hasProblem
+        val criticalNoFix = finding("CVE-C", SeverityBand.CRITICAL, fixed = null)
+        val kevNoFix = finding("CVE-K", SeverityBand.MEDIUM, kev = true, fixed = null)
+        val highWithFix = finding("CVE-H", SeverityBand.HIGH, fixed = "2.0")
+
+        // The fix must belong to the critical or exploited CVE itself, not to another finding.
+        assertFalse(problem(criticalNoFix, kevNoFix, highWithFix))
+        assertTrue(problem(criticalNoFix.copy(fixedVersion = "2.0")))
+        assertTrue(problem(kevNoFix.copy(fixedVersion = "2.0")))
+
+        val summary = VulnDisplay.dashboardSummary(true, result(ScanStatus.SCANNED, findings = listOf(criticalNoFix)))
+        assertEquals(1, summary.countsByBand[SeverityBand.CRITICAL])
+        assertEquals(SeverityBand.CRITICAL, summary.worstBand)
+    }
+
+    @Test
     fun storedResult_becomesOutdatedAfterTheScan() {
         val day = 24L * 60L * 60L * 1000L
         val scannedAt = java.time.Instant.parse("2026-12-01T00:00:00Z").toEpochMilli()
