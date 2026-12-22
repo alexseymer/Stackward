@@ -15,6 +15,7 @@ class FeedSync(
     private val fetcher: Fetcher,
     private val store: FeedStore,
     private val clock: Clock = Clock.systemUTC(),
+    private val nvdMaxUncompressedBytes: Long = NVD_MAX_UNCOMPRESSED_BYTES,
 ) {
 
     fun sync(wantedEcosystems: Set<String>, cveIds: Set<String>): SyncReport {
@@ -150,7 +151,7 @@ class FeedSync(
         var count = 0
         openCounted(url, NVD_MAX_BYTES).use { opened ->
             // The download cap does not bound what the gzip expands to.
-            LimitedInputStream(GZIPInputStream(opened.stream), NVD_MAX_UNCOMPRESSED_BYTES).use { gzip ->
+            LimitedInputStream(GZIPInputStream(opened.stream), nvdMaxUncompressedBytes).use { gzip ->
                 val batch = ArrayList<ScoreRecord>(SCORE_BATCH)
                 NvdScoreParser.parse(NonClosingInputStream(gzip), { record ->
                     batch.add(record)

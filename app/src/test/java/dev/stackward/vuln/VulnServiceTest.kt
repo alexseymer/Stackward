@@ -193,6 +193,19 @@ class VulnServiceTest {
     }
 
     @Test
+    fun forgetHost_deletesOnlyThatHostsRecords() = runBlocking {
+        store.saveInventory(profile.id, debianInventory())
+        store.saveFindings(profile.id, "{}")
+        store.saveInventory("host-b", debianInventory())
+
+        service(RecordingFeeds(), RecordingScanner(), MemoryHosts(profile)).forgetHost(profile.id)
+
+        assertNull(store.loadInventory(profile.id))
+        assertNull(store.loadFindings(profile.id))
+        assertNotNull(store.loadInventory("host-b"))
+    }
+
+    @Test
     fun loadResult_corruptJsonIsNull() {
         store.saveFindings(profile.id, "{not findings}")
         val service = service(RecordingFeeds(), RecordingScanner(), MemoryHosts(profile))

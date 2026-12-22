@@ -218,6 +218,19 @@ class FeedSyncTest {
         assertEquals(5.5, store.scoresFor(setOf("CVE-2024-0002")).getValue("CVE-2024-0002").single().baseScore, 0.0001)
     }
 
+    @Test
+    fun nvd_gzipExpandingBeyondTheCap_failsAndIsFetchedAgainNextTime() {
+        val store = InMemoryFeedStore()
+        val bomb = gzip(("""{"padding":"""" + "a".repeat(200_000) + """","vulnerabilities":[]}""").toByteArray())
+        val fetcher = MapFetcher(mapOf(FeedEndpoints.nvdYear(2024) to bomb))
+        val report = FeedSync(fetcher, store, clock, nvdMaxUncompressedBytes = 100_000L)
+            .syncNvdScores(setOf("CVE-2024-0001"))
+
+        assertTrue(bomb.size < 100_000)
+        assertFalse(report.source(FeedSync.SOURCE_NVD)!!.success)
+        assertNull(store.getMeta("nvd.year.2024"))
+    }
+
     private fun syncedStore(complete: String, ecosystems: String) = InMemoryFeedStore().apply {
         setMeta(FeedSync.META_DEBIAN_LAST_SYNC, "2026-12-21T18:00:08.31187378Z")
         setMeta(FeedSync.META_DEBIAN_COMPLETE, complete)
