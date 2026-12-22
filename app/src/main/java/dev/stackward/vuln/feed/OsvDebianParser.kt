@@ -17,6 +17,8 @@ object OsvDebianParser {
         if (!sourceId.startsWith(DEBIAN_CVE_PREFIX)) return emptyList()
         val cveId = firstUpstreamCve(root.optJSONArray("upstream")) ?: return emptyList()
         val modified = root.optString("modified", "")
+        // Withdrawn upstream: no longer a finding.
+        if (root.optString("withdrawn", "").isNotEmpty()) return emptyList()
         val affected = root.optJSONArray("affected") ?: return emptyList()
         val out = ArrayList<AffectedRecord>()
         for (i in 0 until affected.length()) {

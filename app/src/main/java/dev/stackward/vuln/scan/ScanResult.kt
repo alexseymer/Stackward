@@ -16,6 +16,9 @@ enum class ScanNotice {
     FEED_STALE,
     INVENTORY_STALE,
     REBOOT_PENDING,
+
+    /** The running kernel is not a Debian kernel (Proxmox, container), so it was not checked. */
+    KERNEL_NOT_COVERED,
     THIRD_PARTY_NOT_COVERED,
 }
 

@@ -37,10 +37,20 @@ class FeedSync(
     private fun runDebian(wantedEcosystems: Set<String>): SourceSync {
         var bytes = 0L
         var records = 0
+        // No supported host: nothing to match against, so do not download anything.
+        if (wantedEcosystems.isEmpty()) {
+            return SourceSync(SOURCE_DEBIAN, success = true, recordCount = 0, bytes = 0L)
+        }
         return try {
+            // Rows are only kept for the releases wanted at import time. A release that was not
+            // part of the last full import, or an import that broke off, needs a full reload;
+            // an incremental update would leave gaps that look like "no CVEs".
+            val held = heldEcosystems(store)
+            val needsReload = !held.containsAll(wantedEcosystems) ||
+                store.getMeta(META_DEBIAN_COMPLETE) != "true"
             val index = downloadText(FeedEndpoints.DEBIAN_MODIFIED_CSV, INDEX_MAX_BYTES)
             bytes += index.bytes
-            val lastSync = store.getMeta(META_DEBIAN_LAST_SYNC)?.let { parseInstant(it) }
+            val lastSync = if (needsReload) null else store.getMeta(META_DEBIAN_LAST_SYNC)?.let { parseInstant(it) }
             val change = ModifiedIndex.changedSince(index.text.lineSequence(), lastSync)
             if (change.requiresFullReload) {
                 val imported = importZip(wantedEcosystems)
@@ -51,7 +61,7 @@ class FeedSync(
                     if (!FeedEndpoints.isSafeDebianId(id)) continue
                     val body = downloadBytes(FeedEndpoints.debianEntry(id), ENTRY_MAX_BYTES)
                     bytes += body.bytes
-                    val parsed = OsvDebianParser.parse(body.bytesBody.toString(Charsets.UTF_8), wantedEcosystems)
+                    val parsed = OsvDebianParser.parse(body.bytesBody.toString(Charsets.UTF_8), held)
                     store.deleteAffectedBySource(listOf(id))
                     if (parsed.isNotEmpty()) {
                         store.upsertAffected(parsed)
@@ -76,6 +86,7 @@ class FeedSync(
             stats = OsvZipImporter().import(opened.stream, wantedEcosystems) { batch ->
                 store.upsertAffected(batch)
             }
+            store.setMeta(META_DEBIAN_ECOSYSTEMS, wantedEcosystems.sorted().joinToString(","))
             store.setMeta(META_DEBIAN_COMPLETE, "true")
             stats = stats.copy(bytes = opened.counter[0])
         }
@@ -103,14 +114,21 @@ class FeedSync(
         var records = 0
         return try {
             // The modified feed only covers the last 8 days. If the previous sync is older
-            // than MODIFIED_WINDOW, changes were missed: re-fetch every year file we hold.
+            // than MODIFIED_WINDOW, changes were missed: re-fetch the year files.
             val lastModified = store.getMeta(META_NVD_MODIFIED)?.let { parseInstant(it) }
             val missedWindow = lastModified == null ||
                 lastModified.isBefore(clock.instant().minus(MODIFIED_WINDOW))
+            if (missedWindow) {
+                // Also covers held years that no current match needs; they reload when needed again.
+                for (year in NvdYears.FIRST_FILE_YEAR..NvdYears.LAST_FILE_YEAR) {
+                    val key = "$META_NVD_YEAR_PREFIX$year"
+                    if (store.getMeta(key) != null) store.setMeta(key, YEAR_STALE)
+                }
+            }
             val years = NvdYears.forCves(cveIds).sorted()
             for (year in years) {
                 val key = "$META_NVD_YEAR_PREFIX$year"
-                if (store.getMeta(key) != null && !missedWindow) continue
+                if (store.getMeta(key).let { it != null && it != YEAR_STALE }) continue
                 // Keep every score of the year, not just today's matches: a CVE matched later
                 // in an already-fetched year must still find its score.
                 records += importNvdGzip(FeedEndpoints.nvdYear(year), null) { bytes += it }
@@ -218,6 +236,13 @@ class FeedSync(
         const val META_NVD_MODIFIED = "nvd.modified"
         /** "true" once a full Debian import finished; "false" while one is in progress or failed. */
         const val META_DEBIAN_COMPLETE = "debian.complete"
+        /** Comma-separated releases the last complete import kept, e.g. "Debian:12,Debian:13". */
+        const val META_DEBIAN_ECOSYSTEMS = "debian.ecosystems"
+
+        fun heldEcosystems(store: FeedStore): Set<String> =
+            store.getMeta(META_DEBIAN_ECOSYSTEMS).orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+
+        private const val YEAR_STALE = "stale"
         private val MODIFIED_WINDOW: java.time.Duration = java.time.Duration.ofDays(7)
         private const val DEBIAN_SOURCE_PREFIX = "DEBIAN-CVE-"
         private const val INDEX_MAX_BYTES = 64L * 1024L * 1024L

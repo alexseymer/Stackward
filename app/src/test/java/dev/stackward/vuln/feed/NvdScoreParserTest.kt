@@ -131,6 +131,6 @@ class NvdYearsTest {
                 "CVE-2026-144450",
             ),
         )
-        assertEquals(setOf(2024, 1999, 2026), years)
+        assertEquals(setOf(2024, 2002, 2026), years)
     }
 }

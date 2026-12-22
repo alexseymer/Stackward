@@ -67,10 +67,10 @@ class VulnScanner(
         }
 
         val lastSync = store.getMeta(FeedSync.META_DEBIAN_LAST_SYNC)
-        if (lastSync == null) {
+        if (lastSync == null || supported.ecosystem !in FeedSync.heldEcosystems(store)) {
             return emptyResult(
                 status = ScanStatus.NO_FEED,
-                reason = "Vulnerability feed has not been synced",
+                reason = "No vulnerability data for ${supported.ecosystem} yet",
                 ecosystem = supported.ecosystem,
                 inventory = inventory,
                 inventorySavedAt = inventorySavedAt,
@@ -82,6 +82,9 @@ class VulnScanner(
         }
 
         notices.addAll(feedNotices(lastSync, scannedAt))
+        if (!runsDebianKernel(inventory)) {
+            notices.add(ScanNotice.KERNEL_NOT_COVERED)
+        }
         val matched = match(inventory, supported)
         if (matched.rebootPending) {
             notices.add(ScanNotice.REBOOT_PENDING)
@@ -133,6 +136,7 @@ class VulnScanner(
         if (mapping !is DistroMapping.Mapping.Supported) return emptySet()
         if (inventory.coverage["packages"] != "ok" || inventory.packages.isEmpty()) return emptySet()
         if (store.getMeta(FeedSync.META_DEBIAN_LAST_SYNC) == null) return emptySet()
+        if (mapping.ecosystem !in FeedSync.heldEcosystems(store)) return emptySet()
         return match(inventory, mapping).findings.map { it.cveId }.toSet()
     }
 
@@ -177,8 +181,10 @@ class VulnScanner(
         }
         val groups = ArrayList<SourceGroup>()
         val runningKernel = inventory.kernel.packageVersion.trim()
+        val debianKernel = runsDebianKernel(inventory)
         for ((source, packages) in bySource) {
             val isKernel = source == KERNEL_SOURCE
+            if (isKernel && !debianKernel) continue
             if (isKernel && runningKernel.isNotEmpty()) {
                 val binaries = packages.map { it.name }.distinct().sorted()
                 val rebootPending = packages.any { installed ->
@@ -215,6 +221,15 @@ class VulnScanner(
         }
         return groups
     }
+
+    /**
+     * Source "linux" also builds header packages such as linux-libc-dev, which contain no kernel.
+     * Kernel CVEs only apply when a Debian kernel image is installed and a Proxmox kernel is not
+     * the one running. Containers and Proxmox hosts otherwise get hundreds of false findings.
+     */
+    private fun runsDebianKernel(inventory: Inventory): Boolean =
+        !inventory.kernel.release.contains("pve", ignoreCase = true) &&
+            inventory.packages.any { it.name.startsWith("linux-image-") }
 
     private fun isVulnerable(scheme: VersionScheme, version: String, record: AffectedRecord): Boolean {
         val introduced = record.introduced

@@ -539,6 +539,34 @@ class VulnScannerTest {
     }
 
     @Test
+    fun releaseMissingFromFeed_isNoFeed_notZeroCves() {
+        val store = debianStore()
+        store.setMeta(FeedSync.META_DEBIAN_ECOSYSTEMS, "Debian:13")
+        val host = inventory(pkg("libssl3", "1.0", "openssl", "1.0"))
+        assertEquals(ScanStatus.NO_FEED, scanner(store).scan(host, now).status)
+        assertTrue(scanner(store).matchedCveIds(host).isEmpty())
+    }
+
+    @Test
+    fun kernelCves_onlyForARunningDebianKernel() {
+        val store = debianStore()
+        store.upsertAffected(listOf(affected("CVE-KERN", "linux", introduced = "0", fixed = null)))
+        val headers = pkg("linux-libc-dev", "6.1.0-18", "linux", "6.1.0-18")
+        val image = pkg("linux-image-amd64", "6.1.0-18", "linux", "6.1.0-18")
+        val pve = KernelInfo("6.8.12-4-pve", "")
+
+        val headersOnly = scanner(store).scan(inventory(headers), now)
+        assertTrue(headersOnly.findings.isEmpty())
+        assertTrue(headersOnly.notices.contains(ScanNotice.KERNEL_NOT_COVERED))
+        val proxmox = scanner(store).scan(inventory(headers, image, kernel = pve), now)
+        assertTrue(proxmox.findings.isEmpty())
+        assertTrue(proxmox.notices.contains(ScanNotice.KERNEL_NOT_COVERED))
+        val debian = scanner(store).scan(inventory(headers, image), now)
+        assertEquals(listOf("CVE-KERN"), debian.findings.map { it.cveId })
+        assertFalse(debian.notices.contains(ScanNotice.KERNEL_NOT_COVERED))
+    }
+
+    @Test
     fun affectedQuery_chunksAt500() {
         val store = debianStore()
         val packages = (0 until 501).map { i ->
@@ -559,6 +587,7 @@ class VulnScannerTest {
         val store = InMemoryFeedStore()
         store.setMeta(FeedSync.META_DEBIAN_LAST_SYNC, Instant.ofEpochMilli(now).toString())
         store.setMeta(FeedSync.META_DEBIAN_COMPLETE, "true")
+        store.setMeta(FeedSync.META_DEBIAN_ECOSYSTEMS, "Debian:12")
         val records = ArrayList<AffectedRecord>(50_000)
         for (i in 0 until 50_000) {
             val source = "src${i % 3000}"
@@ -594,6 +623,7 @@ class VulnScannerTest {
         val store = InMemoryFeedStore()
         store.setMeta(FeedSync.META_DEBIAN_LAST_SYNC, Instant.ofEpochMilli(now).toString())
         store.setMeta(FeedSync.META_DEBIAN_COMPLETE, "true")
+        store.setMeta(FeedSync.META_DEBIAN_ECOSYSTEMS, "Debian:12")
         return store
     }
 

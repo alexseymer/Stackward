@@ -76,6 +76,8 @@ class FeedSyncTest {
     fun incremental_fetchesOnlyChangedDebianIds() {
         val store = InMemoryFeedStore()
         store.setMeta(FeedSync.META_DEBIAN_LAST_SYNC, "2026-12-21T17:15:03.126316962Z")
+        store.setMeta(FeedSync.META_DEBIAN_COMPLETE, "true")
+        store.setMeta(FeedSync.META_DEBIAN_ECOSYSTEMS, wanted.joinToString(","))
         store.upsertAffected(
             listOf(
                 AffectedRecord(
@@ -213,6 +215,46 @@ class FeedSyncTest {
 
         // CVE-2024-0002 was not matched at sync time but must still be scored later.
         assertEquals(5.5, store.scoresFor(setOf("CVE-2024-0002")).getValue("CVE-2024-0002").single().baseScore, 0.0001)
+    }
+
+    private fun syncedStore(complete: String, ecosystems: String) = InMemoryFeedStore().apply {
+        setMeta(FeedSync.META_DEBIAN_LAST_SYNC, "2026-12-21T18:00:08.31187378Z")
+        setMeta(FeedSync.META_DEBIAN_COMPLETE, complete)
+        setMeta(FeedSync.META_DEBIAN_ECOSYSTEMS, ecosystems)
+    }
+
+    private fun debianFetcher() = MapFetcher(
+        mapOf(
+            FeedEndpoints.DEBIAN_MODIFIED_CSV to indexCsv().toByteArray(),
+            FeedEndpoints.DEBIAN_ALL_ZIP to debianZip(),
+        ),
+    )
+
+    @Test
+    fun newRelease_forcesFullReload() {
+        val store = syncedStore(complete = "true", ecosystems = "Debian:12")
+        val fetcher = debianFetcher()
+        FeedSync(fetcher, store, clock).syncDebian(setOf("Debian:12", "Debian:13"))
+
+        assertTrue(fetcher.opened.contains(FeedEndpoints.DEBIAN_ALL_ZIP))
+        assertEquals(setOf("Debian:12", "Debian:13"), FeedSync.heldEcosystems(store))
+        assertTrue(store.affectedFor("Debian:13", listOf("galpy")).isNotEmpty())
+    }
+
+    @Test
+    fun brokenOffImport_forcesFullReload() {
+        val fetcher = debianFetcher()
+        FeedSync(fetcher, syncedStore(complete = "false", ecosystems = "Debian:12"), clock)
+            .syncDebian(setOf("Debian:12"))
+        assertTrue(fetcher.opened.contains(FeedEndpoints.DEBIAN_ALL_ZIP))
+    }
+
+    @Test
+    fun noSupportedHost_downloadsNothing() {
+        val fetcher = debianFetcher()
+        val report = FeedSync(fetcher, InMemoryFeedStore(), clock).syncDebian(emptySet())
+        assertTrue(report.source(FeedSync.SOURCE_DEBIAN)!!.success)
+        assertTrue(fetcher.opened.isEmpty())
     }
 
     private fun indexCsv(): String = """

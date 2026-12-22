@@ -151,7 +151,7 @@ object FeedEndpoints {
     }
 
     fun nvdYear(year: Int): String {
-        if (year !in 1999..2100) throw IllegalArgumentException("rejected nvd year")
+        if (year !in NvdYears.FIRST_FILE_YEAR..NvdYears.LAST_FILE_YEAR) throw IllegalArgumentException("rejected nvd year")
         return "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-$year.json.gz"
     }
 }

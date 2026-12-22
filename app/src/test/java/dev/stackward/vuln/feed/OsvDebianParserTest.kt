@@ -111,4 +111,13 @@ class OsvDebianParserTest {
         val records = OsvDebianParser.parse(vulnText("DEBIAN-CVE-2026-144450.json"), emptySet())
         assertTrue(records.isEmpty())
     }
+
+    @Test
+    fun withdrawnEntry_isSkipped() {
+        val json = """{"id":"DEBIAN-CVE-2020-1","withdrawn":"2026-01-01T00:00:00Z","upstream":["CVE-2020-1"],
+            "affected":[{"package":{"ecosystem":"Debian:12","name":"x"},
+            "ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"}]}]}]}"""
+        assertEquals(emptyList<AffectedRecord>(), OsvDebianParser.parse(json, setOf("Debian:12")))
+        assertEquals(1, OsvDebianParser.parse(json.replace("withdrawn", "other"), setOf("Debian:12")).size)
+    }
 }
