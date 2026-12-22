@@ -12,12 +12,15 @@ import dev.stackward.check.HostHealth
 import dev.stackward.check.HostHealthMapper
 import dev.stackward.check.IssueSeverity
 import dev.stackward.check.coverageGaps
+import dev.stackward.check.hasSecurityUpdateNotice
 import dev.stackward.check.issuesIgnoringServices
 import dev.stackward.check.maxSeverityOrNull
+import dev.stackward.check.withoutSecurityUpdateNotice
 import dev.stackward.di.removeProvisionedHost
 import dev.stackward.onboarding.ServerProfile
 import dev.stackward.vuln.DashboardCveSummary
 import dev.stackward.vuln.FeedUpdateState
+import dev.stackward.vuln.InventoryUpdateResult
 import dev.stackward.vuln.VulnDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,15 +43,26 @@ data class HostSummary(
     val isChecking: Boolean = false,
     val error: String? = null,
     val cve: DashboardCveSummary = VulnDisplay.dashboardSummary(hasInventory = false, result = null),
+    /** True when the last check reported pending apt security updates. */
+    val securityUpdates: Boolean = false,
 ) {
+    val updatesNeeded: Boolean get() = securityUpdates || cve.hasProblem
     val health: HostHealth
-        get() = HostHealthMapper.health(lastCheckedAt, lastFailureAt, issueCount, System.currentTimeMillis())
+        get() = HostHealthMapper.health(
+            lastCheckedAt,
+            lastFailureAt,
+            issueCount,
+            System.currentTimeMillis(),
+            updatesNeeded,
+        )
 }
 
 data class DashboardUiState(
     val hosts: List<HostSummary> = emptyList(),
     val isCheckingAll: Boolean = false,
     val batchResult: BatchResult? = null,
+    val isUpdatingInventories: Boolean = false,
+    val inventoryBatch: BatchResult? = null,
     /** Shown above the list, e.g. when the unlock was cancelled. */
     val notice: String? = null,
 )
@@ -117,11 +131,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
      * biometric confirmation could cover the batch).
      */
     fun checkAll(gate: BiometricGate) {
-        if (_uiState.value.isCheckingAll) return
+        if (_uiState.value.isCheckingAll || _uiState.value.isUpdatingInventories) return
         viewModelScope.launch {
             // ONE fingerprint (or password) opens the key for the whole batch (PRD Q1).
             if (!unlock(gate)) return@launch
-            _uiState.update { it.copy(isCheckingAll = true, batchResult = null) }
+            if (_uiState.value.isCheckingAll || _uiState.value.isUpdatingInventories) return@launch
+            _uiState.update { it.copy(isCheckingAll = true, batchResult = null, inventoryBatch = null) }
             val ids = _uiState.value.hosts.map { it.profile.id }
             val failed = ids.filterNot { runCheck(it, gate) }
             _uiState.update {
@@ -131,6 +146,90 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
         }
+    }
+
+    /**
+     * Updates every host's package inventory one after another. One unlock covers the
+     * batch; a failed host does not stop the rest. Does not run a health check and does
+     * not download vulnerability feeds.
+     */
+    fun updateAllInventories(gate: BiometricGate) {
+        if (_uiState.value.isUpdatingInventories || _uiState.value.isCheckingAll) return
+        viewModelScope.launch {
+            if (!unlock(gate)) return@launch
+            if (_uiState.value.isUpdatingInventories || _uiState.value.isCheckingAll) return@launch
+            _uiState.update {
+                it.copy(isUpdatingInventories = true, inventoryBatch = null, batchResult = null)
+            }
+            val ids = _uiState.value.hosts.map { it.profile.id }
+            var failed = 0
+            var cancelled = false
+            for (id in ids) {
+                if (cancelled) {
+                    if (_uiState.value.hosts.none { it.profile.id == id }) continue
+                    failed++
+                    continue
+                }
+                val host = _uiState.value.hosts.find { it.profile.id == id }
+                if (host == null) continue
+                when (updateInventoryForHost(host.profile, gate)) {
+                    InventoryHostOutcome.SUCCESS -> Unit
+                    InventoryHostOutcome.FAILED -> failed++
+                    InventoryHostOutcome.CANCELLED -> {
+                        failed++
+                        cancelled = true
+                    }
+                    InventoryHostOutcome.SKIPPED -> Unit
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    isUpdatingInventories = false,
+                    inventoryBatch = BatchResult(total = ids.size, failed = failed),
+                )
+            }
+        }
+    }
+
+    private enum class InventoryHostOutcome { SUCCESS, FAILED, CANCELLED, SKIPPED }
+
+    private suspend fun updateInventoryForHost(
+        profile: ServerProfile,
+        gate: BiometricGate,
+    ): InventoryHostOutcome {
+        if (_uiState.value.hosts.none { it.profile.id == profile.id }) {
+            return InventoryHostOutcome.SKIPPED
+        }
+        // Like a check: an error from an earlier attempt does not outlive a new one.
+        updateHost(profile.id) { it.copy(error = null) }
+        val outcome = if (!unlock(gate)) {
+            val message = _uiState.value.notice ?: str(R.string.unlock_cancelled)
+            updateHost(profile.id) { it.copy(error = message) }
+            InventoryHostOutcome.CANCELLED
+        } else {
+            when (val result = container.vulnService.updateInventory(profile)) {
+                is InventoryUpdateResult.Success -> InventoryHostOutcome.SUCCESS
+                is InventoryUpdateResult.Failure -> {
+                    updateHost(profile.id) { it.copy(error = result.message) }
+                    InventoryHostOutcome.FAILED
+                }
+                is InventoryUpdateResult.Locked -> {
+                    updateHost(profile.id) { it.copy(error = str(R.string.msg_key_locked)) }
+                    InventoryHostOutcome.FAILED
+                }
+            }
+        }
+        if (_uiState.value.hosts.none { it.profile.id == profile.id }) {
+            return InventoryHostOutcome.SKIPPED
+        }
+        val cve = withContext(Dispatchers.IO) {
+            VulnDisplay.dashboardSummary(
+                hasInventory = container.vulnService.hasInventory(profile.id),
+                result = container.vulnService.loadResult(profile.id),
+            )
+        }
+        updateHost(profile.id) { it.copy(cve = cve) }
+        return outcome
     }
 
     /** Runs one check and updates that host's row. Returns true when the check completed. */
@@ -152,6 +251,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 val visible = outcome.result.issuesIgnoringServices(
                     container.ignoredServicesRepository.getIgnored(profileId),
                 )
+                val counted = visible.withoutSecurityUpdateNotice()
                 val reportedHost = outcome.result.hostname?.trim()?.takeIf { it.isNotEmpty() }
                 updateHost(profileId) {
                     it.copy(
@@ -159,11 +259,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                         error = null,
                         remoteHostname = reportedHost,
                         lastCheckedAt = container.checkResultStore.getLastCheckedAt(profileId),
-                        issueCount = visible.size,
-                        maxSeverity = visible.maxSeverityOrNull(),
+                        issueCount = counted.size,
+                        maxSeverity = counted.maxSeverityOrNull(),
                         blindSpots = outcome.result.coverageGaps().size,
                         lastFailureAt = null,
                         lastFailureMessage = null,
+                        securityUpdates = visible.hasSecurityUpdateNotice(),
                     )
                 }
                 true
@@ -196,12 +297,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private fun summaryFor(profile: ServerProfile): HostSummary {
         val result = container.checkResultStore.load(profile.id)
         val visible = result?.issuesIgnoringServices(container.ignoredServicesRepository.getIgnored(profile.id))
+        val counted = visible?.withoutSecurityUpdateNotice()
         return HostSummary(
             profile = profile,
             remoteHostname = result?.hostname?.trim()?.takeIf { it.isNotEmpty() },
             lastCheckedAt = container.checkResultStore.getLastCheckedAt(profile.id),
-            issueCount = visible?.size ?: 0,
-            maxSeverity = visible?.maxSeverityOrNull(),
+            issueCount = counted?.size ?: 0,
+            maxSeverity = counted?.maxSeverityOrNull(),
             blindSpots = result?.coverageGaps()?.size ?: 0,
             lastFailureAt = container.checkResultStore.getLastFailureAt(profile.id),
             lastFailureMessage = container.checkResultStore.getLastFailureMessage(profile.id),
@@ -209,6 +311,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 hasInventory = container.vulnService.hasInventory(profile.id),
                 result = container.vulnService.loadResult(profile.id),
             ),
+            securityUpdates = visible?.hasSecurityUpdateNotice() ?: false,
         )
     }
 }

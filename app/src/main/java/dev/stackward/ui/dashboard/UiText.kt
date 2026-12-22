@@ -29,6 +29,7 @@ object UiText {
             HostHealth.STALE -> R.string.health_stale
             HostHealth.CLEAN -> R.string.health_clean
             HostHealth.ISSUES -> R.string.health_issues
+            HostHealth.UPDATES_NEEDED -> R.string.health_updates_needed
         },
     )
 
@@ -56,7 +57,11 @@ object UiText {
             }
             HostHealth.STALE -> {
                 val extra = if (host.issueCount > 0) " · $issues" else ""
-                context.getString(R.string.status_stale, checked ?: "") + extra + blind
+                withUpdatesSuffix(
+                    context,
+                    host,
+                    context.getString(R.string.status_stale, checked ?: "") + extra + blind,
+                )
             }
             HostHealth.CLEAN ->
                 if (host.blindSpots > 0) {
@@ -64,15 +69,35 @@ object UiText {
                 } else {
                     context.getString(R.string.status_clean, checked ?: "")
                 }
-            HostHealth.ISSUES -> context.getString(R.string.status_issues, issues, blind, checked ?: "")
+            HostHealth.ISSUES -> withUpdatesSuffix(
+                context,
+                host,
+                context.getString(R.string.status_issues, issues, blind, checked ?: ""),
+            )
+            HostHealth.UPDATES_NEEDED ->
+                context.getString(R.string.status_updates_needed, blind, checked ?: "")
         }
     }
+
+    private fun withUpdatesSuffix(context: Context, host: HostSummary, text: String): String =
+        if (host.updatesNeeded) {
+            text + " · " + context.getString(R.string.status_updates_suffix)
+        } else {
+            text
+        }
 
     fun batchMessage(context: Context, total: Int, failed: Int): String =
         if (failed == 0) {
             context.resources.getQuantityString(R.plurals.batch_all_ok, total, total)
         } else {
             context.resources.getQuantityString(R.plurals.batch_some_failed, total, total, failed)
+        }
+
+    fun inventoryBatchMessage(context: Context, total: Int, failed: Int): String =
+        if (failed == 0) {
+            context.resources.getQuantityString(R.plurals.inventory_batch_ok, total, total)
+        } else {
+            context.resources.getQuantityString(R.plurals.inventory_batch_failed, total, total, failed)
         }
 
     fun bandCounts(context: Context, counts: Map<SeverityBand, Int>): String {

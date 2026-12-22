@@ -7,8 +7,8 @@ class HostHealthTest {
     private val now = 1_000_000_000_000L
     private val hour = 60 * 60 * 1000L
 
-    private fun health(checked: Long?, failed: Long?, issues: Int = 0) =
-        HostHealthMapper.health(checked, failed, issues, now)
+    private fun health(checked: Long?, failed: Long?, issues: Int = 0, updatesNeeded: Boolean = false) =
+        HostHealthMapper.health(checked, failed, issues, now, updatesNeeded)
 
     @Test fun neverChecked() = assertEquals(HostHealth.NEVER_CHECKED, health(null, null))
 
@@ -26,6 +26,21 @@ class HostHealthTest {
     @Test fun failureWithoutAnySuccessIsUnreachable() = assertEquals(HostHealth.UNREACHABLE, health(null, now - hour))
 
     @Test fun successNewerThanFailureRecovers() = assertEquals(HostHealth.CLEAN, health(now - hour, now - 3 * hour))
+
+    @Test fun updatesOnlyIsUpdatesNeeded() =
+        assertEquals(HostHealth.UPDATES_NEEDED, health(now - hour, null, updatesNeeded = true))
+
+    @Test fun issuesBeatUpdates() =
+        assertEquals(HostHealth.ISSUES, health(now - hour, null, issues = 1, updatesNeeded = true))
+
+    @Test fun staleBeatsUpdates() =
+        assertEquals(HostHealth.STALE, health(now - 25 * hour, null, updatesNeeded = true))
+
+    @Test fun unreachableBeatsUpdates() =
+        assertEquals(HostHealth.UNREACHABLE, health(now - 3 * hour, now - hour, updatesNeeded = true))
+
+    @Test fun neverCheckedBeatsUpdates() =
+        assertEquals(HostHealth.NEVER_CHECKED, health(null, null, updatesNeeded = true))
 
     @Test fun ageLabels() {
         assertEquals("just now", HostHealthMapper.ageLabel(now - 10_000, now))

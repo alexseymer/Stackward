@@ -9,6 +9,7 @@ fun hostHealthColor(health: HostHealth, maxSeverity: IssueSeverity?): Color = wh
     HostHealth.UNREACHABLE -> StackwardColor.StatusCritical
     HostHealth.STALE -> StackwardColor.StatusMedium
     HostHealth.CLEAN -> StackwardColor.StatusClean
+    HostHealth.UPDATES_NEEDED -> StackwardColor.Primary
     HostHealth.ISSUES -> when (maxSeverity) {
         IssueSeverity.CRITICAL -> StackwardColor.StatusCritical
         IssueSeverity.HIGH -> StackwardColor.StatusHigh
