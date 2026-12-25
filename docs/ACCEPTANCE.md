@@ -151,6 +151,44 @@ Removed from v1 (PRD D7).
 | **Q-5** | **Install.** *untested, not blocking v1.* | A fresh phone installs the release APK with `adb install -r` and upgrades the previous release in place without losing data. | ⚠️ | ⬜ |
 | **Q-6** | **Dogfood.** *untested, not blocking v1.* | The author uses the app weekly for 4 weeks on their own hosts and records whether it replaced opening a laptop. | ❌ | ⬜ |
 
+## Where each v1 gate scenario is checked
+
+So that the scenarios needing a computer can be run in one sitting. `handy` = phone only
+(host preparation and reading host files can be done from any SSH client, also on the
+phone). `pc` = phone plus a computer, because the pass criteria need `adb`, a network
+capture, or auditd/`strace` output to be read. No scenario is `auto`: only the device
+run counts. This table does not change any scenario or the gate.
+
+| ID | Where | What must be prepared |
+|---|---|---|
+| INV-1 | `pc` | Observer: laptop hotspot or router with `tcpdump` between phone and network. Host A or B and the bastion reachable; a fresh install to onboard; time for check, check all, key rotation, inventory and feed update during the capture. |
+| INV-2b | `pc` | Already verified 2026-12-08 (build 29); re-run only after a change to the unlock code. The pass criteria need logcat (`adb logcat`) and a host shell to read `auth.log`. |
+| INV-3 | `pc` | Host with auditd rules (or `strace -f` on `sshd` children) recording exec and file writes, read back on a computer. A `check.sh` edited to print a command as `advice`. A panic revoke at the end, so a second install or re-onboarding afterwards. |
+| ONB-1 | `handy` | Host A three times fresh (VM snapshot to reset), only OpenSSH, systemd and a `stackward-agent` user with a one-time password; no admin script. Stopwatch for the 3 runs. |
+| ONB-2 | `pc` | `adb` for logcat grep and storage inspection; a known setup password; one successful and one failed setup (e.g. wrong password). See the note below on `run-as`. |
+| ONB-4 | `handy` | Bastion host that reaches Host A; Host A not directly reachable from the phone (or reached only via the bastion). |
+| ONB-5 | `handy` | Host with a port-knock daemon (e.g. `knockd`) that opens SSH only after the configured sequence; the sequence entered in the app. |
+| CHK-1 | `handy` | Host B (`bootstrap_linux.sh` run) in a healthy state: no full disk, no failed unit, SSH password auth off. |
+| CHK-2 | `handy` | Root shell on a host to fill a filesystem past 95% (e.g. `fallocate`), stop a unit into failed state, set `PasswordAuthentication yes` and reload `sshd`; then undo all three and re-check. |
+| CHK-3 | `handy` | A LAN host and the bastion path; stopwatch; 10 runs each, start timing at the end of the biometric prompt. |
+| CHK-5 | `handy` | Host A: agent user not in `systemd-journal`, Docker installed but socket not readable by the agent. |
+| CVE-1 | `handy` | Debian host onboarded, `inventory.sh` installed (the app installs it if missing). |
+| CVE-2 | `handy` | Phone online. Optional host shell to confirm no `stackward-agent` login in `auth.log` during the update. |
+| CVE-3 | `handy` | Debian 12 host with one package pinned below a known fixed version (e.g. an older `.deb` from snapshot.debian.org); inventory updated and feed synced. |
+| CVE-4 | `handy` | Three hosts (or VMs): Debian 12, Ubuntu, Debian sid; inventory updated on each. |
+| CVE-5 | `handy` | Proxmox VE host running a `*-pve` kernel with `pve-manager` installed; inventory updated. |
+| CVE-6 | `handy` | A host with no inventory and a fresh install with no feed; for the stale cases a feed older than 3 days and an inventory older than 7 days (wait, or keep an old phone state). |
+| CVE-7 | `handy` | Scanned host with findings in several bands, including one KEV-listed CVE; ideally one with a fix and one without. |
+| CVE-8 | `pc` | Observer as in INV-1 (`tcpdump` or a TLS-SNI log); feed update run during the capture. Can be done in the same capture as INV-1. |
+| CVE-9 | `pc` | `adb` to inspect app-private storage and confirm backup is off (`adb shell dumpsys package dev.stackward.dogfood`); an inventory update done first. See the note below on `run-as`. |
+| SEC-1 | `handy` | Two reachable hosts with the app's key, ideally one unreachable host too; host shell to check `authorized_keys` afterwards. Done last in a session, it wipes the app. |
+
+**Note on `run-as`:** the signed dogfood build sets `isDebuggable = false`
+(`app/build.gradle.kts`), and `adb shell run-as` only works for debuggable apps. The
+storage part of ONB-2 and CVE-9 therefore cannot be checked that way on the gate build;
+logcat and `dumpsys package` still work. How to inspect storage instead is an open
+decision, not settled here.
+
 ## 9. Sign-off log
 
 Add a row each time a scenario is run. Newest first. A scenario is only as verified
