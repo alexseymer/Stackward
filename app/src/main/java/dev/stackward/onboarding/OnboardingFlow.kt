@@ -8,6 +8,7 @@ import dev.stackward.connection.SshConnectionConfig
 import dev.stackward.connection.SshConnectionManager
 import dev.stackward.connection.SshException
 import dev.stackward.crypto.AgentKeyManager
+import dev.stackward.crypto.KeyLockedException
 import java.util.UUID
 
 /**
@@ -43,6 +44,7 @@ class OnboardingFlow(
         port: Int,
         agentUsername: String,
         login: BootstrapLogin,
+        unlockGuard: KeyUnlockGuard,
         hostType: HostType? = null,
         jumpHost: String? = null,
         jumpHostPort: Int = 22,
@@ -84,6 +86,7 @@ class OnboardingFlow(
             jumpFingerprint = bastion.fingerprint
             bastionOutput = bastion.output
 
+            requireUnlocked(unlockGuard)
             // Confirm jump accepts the agent key before tunneling to the target.
             val jumpVerify = ssh.verifyAgentConnection(
                 host = normalizedJump,
@@ -118,34 +121,61 @@ class OnboardingFlow(
         val fingerprint = pinStore.getPin(host, port)
             ?: throw SshException("Host key fingerprint was not pinned during setup")
 
-        val verifyResult = ssh.verifyAgentConnection(
-            host = host,
-            port = port,
-            expectedFingerprint = fingerprint,
-            username = agentUsername,
-            jumpHost = normalizedJump,
-            jumpHostPort = jumpHostPort,
-            jumpHostKeyFingerprint = jumpFingerprint,
+        val finished = finishOnboardingAfterAuthorizedKeys(
+            unlockGuard = unlockGuard,
+            verify = {
+                val verifyResult = ssh.verifyAgentConnection(
+                    host = host,
+                    port = port,
+                    expectedFingerprint = fingerprint,
+                    username = agentUsername,
+                    jumpHost = normalizedJump,
+                    jumpHostPort = jumpHostPort,
+                    jumpHostKeyFingerprint = jumpFingerprint,
+                )
+                if (!verifyResult.isSuccess || !verifyResult.stdout.contains(agentUsername)) {
+                    throw SshException(
+                        "Agent key verification failed: " +
+                            verifyResult.stderr.ifBlank { verifyResult.stdout },
+                    )
+                }
+                verifyResult.stdout.trim()
+            },
+            detectHostType = {
+                hostType ?: runCatching {
+                    detectHostType(
+                        host = host,
+                        port = port,
+                        agentUsername = agentUsername,
+                        // After wipe the caller discards password; detect with agent key.
+                        login = BootstrapLogin(method = BootstrapAuthMethod.PRIVATE_KEY, useAgentKey = true),
+                        jumpHost = normalizedJump,
+                        jumpHostPort = jumpHostPort,
+                        jumpHostKeyFingerprint = jumpFingerprint,
+                    )
+                }.getOrElse { error ->
+                    // A locked key needs the user; don't hide it behind a default host type.
+                    if (error is KeyLockedException) throw error
+                    HostType.PLAIN_LINUX
+                }
+            },
+            buildProfile = { resolvedHostType ->
+                ServerProfile(
+                    id = UUID.randomUUID().toString(),
+                    host = host,
+                    port = port,
+                    username = agentUsername,
+                    hostType = resolvedHostType,
+                    hostKeyFingerprint = fingerprint,
+                    jumpHost = normalizedJump,
+                    jumpHostPort = jumpHostPort,
+                    jumpHostKeyFingerprint = jumpFingerprint,
+                    provisionedAt = System.currentTimeMillis(),
+                )
+            },
+            installCheck = { profile -> checkScriptRunner.install(profile) },
+            saveProfile = { profile -> profileRepository.save(profile) },
         )
-        if (!verifyResult.isSuccess || !verifyResult.stdout.contains(agentUsername)) {
-            throw SshException(
-                "Agent key verification failed: " +
-                    verifyResult.stderr.ifBlank { verifyResult.stdout },
-            )
-        }
-
-        val resolvedHostType = hostType ?: runCatching {
-            detectHostType(
-                host = host,
-                port = port,
-                agentUsername = agentUsername,
-                // After wipe the caller discards password; detect with agent key.
-                login = BootstrapLogin(method = BootstrapAuthMethod.PRIVATE_KEY, useAgentKey = true),
-                jumpHost = normalizedJump,
-                jumpHostPort = jumpHostPort,
-                jumpHostKeyFingerprint = jumpFingerprint,
-            )
-        }.getOrDefault(HostType.PLAIN_LINUX)
 
         val combinedOutput = buildString {
             if (bastionOutput != null) {
@@ -156,28 +186,13 @@ class OnboardingFlow(
             append(installResult.stdout.trim())
         }
 
-        val profile = ServerProfile(
-            id = UUID.randomUUID().toString(),
-            host = host,
-            port = port,
-            username = agentUsername,
-            hostType = resolvedHostType,
-            hostKeyFingerprint = fingerprint,
-            jumpHost = normalizedJump,
-            jumpHostPort = jumpHostPort,
-            jumpHostKeyFingerprint = jumpFingerprint,
-            provisionedAt = System.currentTimeMillis(),
-        )
-        // PRD D2: the app installs check.sh itself, so the first "Check now" works with no admin script.
-        val checkInstallError = checkScriptRunner.install(profile)
-        profileRepository.save(profile)
-        val checkInstallNote = checkInstallError?.let { "\n\n=== check.sh ===\n$it" }
+        val checkInstallNote = finished.checkInstallError?.let { "\n\n=== check.sh ===\n$it" }
             ?: "\n\n=== check.sh ===\nInstalled to ~/.stackward/check.sh"
 
         return BootstrapResult(
-            profile = profile,
+            profile = finished.profile,
             bootstrapOutput = combinedOutput + checkInstallNote,
-            verificationOutput = verifyResult.stdout.trim(),
+            verificationOutput = finished.verificationOutput,
             publicKey = publicKey,
             script = keyInstallPreview(agentUsername, publicKey),
         )
@@ -291,6 +306,52 @@ class OnboardingFlow(
         val fingerprint: String,
         val output: String,
     )
+}
+
+/** Null when the unlock window is open or the user just unlocked; otherwise the abort message. */
+fun interface KeyUnlockGuard {
+    suspend fun ensureUnlocked(): String?
+}
+
+/** Onboarding stopped because the user cancelled fingerprint or password unlock. */
+class UnlockCancelledException(message: String) : Exception(message)
+
+internal data class OnboardingFinishResult(
+    val profile: ServerProfile,
+    val verificationOutput: String,
+    val checkInstallError: String?,
+)
+
+/**
+ * After authorized_keys is on the target: unlock → verify → unlock → host type → unlock →
+ * install check.sh → save the profile. A cancelled unlock never installs or saves.
+ */
+internal suspend fun finishOnboardingAfterAuthorizedKeys(
+    unlockGuard: KeyUnlockGuard,
+    verify: suspend () -> String,
+    detectHostType: suspend () -> HostType,
+    buildProfile: (HostType) -> ServerProfile,
+    installCheck: suspend (ServerProfile) -> String?,
+    saveProfile: (ServerProfile) -> Unit,
+): OnboardingFinishResult {
+    requireUnlocked(unlockGuard)
+    val verificationOutput = verify()
+    requireUnlocked(unlockGuard)
+    val hostType = detectHostType()
+    requireUnlocked(unlockGuard)
+    val profile = buildProfile(hostType)
+    val checkInstallError = installCheck(profile)
+    saveProfile(profile)
+    return OnboardingFinishResult(
+        profile = profile,
+        verificationOutput = verificationOutput,
+        checkInstallError = checkInstallError,
+    )
+}
+
+internal suspend fun requireUnlocked(guard: KeyUnlockGuard) {
+    val message = guard.ensureUnlocked()
+    if (message != null) throw UnlockCancelledException(message)
 }
 
 /**

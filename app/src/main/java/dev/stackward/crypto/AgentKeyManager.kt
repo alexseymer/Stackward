@@ -14,7 +14,6 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64 as JavaBase64
-import java.util.concurrent.ConcurrentHashMap
 
 /** What the unlock logic needs from the key store (an interface so it is unit-testable). */
 interface KeyAccess {
@@ -24,8 +23,6 @@ interface KeyAccess {
     fun unlockWithPassword(alias: String, password: CharArray): Boolean
     /** Call after a successful strong-biometric prompt: Keystore keys sign for [AgentKeyManager.UNLOCK_WINDOW_MS]. */
     fun markBiometricAuthorized()
-    /** Keeps an active unlock session alive across slow SSH (onboarding, install check.sh). */
-    fun extendUnlockSession(alias: String)
 }
 
 /**
@@ -42,8 +39,7 @@ class AgentKeyManager(
 
     private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
 
-    private val unlockedKeys = ConcurrentHashMap<String, Pair<KeyPair, Long>>()
-    @Volatile private var biometricAuthorizedUntil = 0L
+    private val sessions = UnlockSessions(UNLOCK_WINDOW_MS, android.os.SystemClock::elapsedRealtime)
 
     /** True when a new key must be sealed under a password (no biometric-bound Keystore key possible). */
     fun needsPasswordForNewKey(): Boolean = !canUseKeystoreKey()
@@ -85,13 +81,10 @@ class AgentKeyManager(
         if (!hasKeypair(alias)) return null
         if (isKeystoreKey(alias)) {
             if (!isUnlocked(alias)) throw KeyLockedException()
-            extendUnlockSession(alias)
             val entry = keyStore.getEntry(alias, null) as KeyStore.PrivateKeyEntry
             return KeyPair(entry.certificate.publicKey, entry.privateKey)
         }
-        val software = unlockedKeyPair(alias) ?: throw KeyLockedException()
-        extendUnlockSession(alias)
-        return software
+        return sessions.softwareKey(alias) ?: throw KeyLockedException()
     }
 
     fun hasKeypair(alias: String = KEY_ALIAS): Boolean =
@@ -101,7 +94,7 @@ class AgentKeyManager(
         if (keyStore.containsAlias(alias)) {
             keyStore.deleteEntry(alias)
         }
-        unlockedKeys.remove(alias)
+        sessions.removeSoftwareKey(alias)
         softwarePrefs().edit()
             .remove(prefKey(alias, SUFFIX_PUBLIC))
             .remove(prefKey(alias, SUFFIX_PRIVATE)) // legacy unencrypted private key from older builds
@@ -123,23 +116,12 @@ class AgentKeyManager(
         !isKeystoreKey(alias) && softwarePrefs().contains(prefKey(alias, SUFFIX_SEALED))
 
     override fun isUnlocked(alias: String): Boolean = when {
-        isKeystoreKey(alias) -> System.currentTimeMillis() < biometricAuthorizedUntil
-        else -> unlockedKeyPair(alias) != null
+        isKeystoreKey(alias) -> sessions.isBiometricOpen()
+        else -> sessions.softwareKey(alias) != null
     }
 
     override fun markBiometricAuthorized() {
-        biometricAuthorizedUntil = System.currentTimeMillis() + UNLOCK_WINDOW_MS
-    }
-
-    override fun extendUnlockSession(alias: String) {
-        val now = System.currentTimeMillis()
-        if (isKeystoreKey(alias) && now < biometricAuthorizedUntil) {
-            biometricAuthorizedUntil = now + UNLOCK_WINDOW_MS
-        }
-        val entry = unlockedKeys[alias] ?: return
-        if (now < entry.second) {
-            unlockedKeys[alias] = entry.first to (now + UNLOCK_WINDOW_MS)
-        }
+        sessions.markBiometric()
     }
 
     override fun unlockWithPassword(alias: String, password: CharArray): Boolean {
@@ -150,7 +132,7 @@ class AgentKeyManager(
             val keyFactory = SecurityUtils.getKeyFactory("Ed25519")
             val publicKey = readPublic(alias, prefs)
             val privateKey = keyFactory.generatePrivate(PKCS8EncodedKeySpec(plain)) as PrivateKey
-            unlockedKeys[alias] = KeyPair(publicKey, privateKey) to (System.currentTimeMillis() + UNLOCK_WINDOW_MS)
+            sessions.putSoftwareKey(alias, KeyPair(publicKey, privateKey))
             true
         } finally {
             plain.fill(0)
@@ -159,17 +141,12 @@ class AgentKeyManager(
 
     /** Forgets every in-memory key and authorization (e.g. on wipe). */
     fun lock() {
-        unlockedKeys.clear()
-        biometricAuthorizedUntil = 0L
+        sessions.clear()
     }
 
-    private fun unlockedKeyPair(alias: String): KeyPair? {
-        val (pair, until) = unlockedKeys[alias] ?: return null
-        if (System.currentTimeMillis() >= until) {
-            unlockedKeys.remove(alias)
-            return null
-        }
-        return pair
+    /** Closes the unlock window immediately (e.g. Keystore refused to sign). */
+    fun endUnlock(alias: String) {
+        sessions.close(alias)
     }
 
     // --- key creation -------------------------------------------------------------------------
@@ -224,7 +201,7 @@ class AgentKeyManager(
             .remove(prefKey(alias, SUFFIX_PRIVATE))
             .apply()
         // The user just typed the password, so the key is usable right away for the same window.
-        unlockedKeys[alias] = keyPair to (System.currentTimeMillis() + UNLOCK_WINDOW_MS)
+        sessions.putSoftwareKey(alias, keyPair)
         return keyPair
     }
 
@@ -270,7 +247,7 @@ class AgentKeyManager(
         const val KEY_ALIAS = "stackward-agent-ssh"
         const val KEY_ALIAS_ALT = "stackward-agent-ssh-alt"
 
-        /** How long one fingerprint or password keeps the key usable (covers "check all hosts"). */
+        /** Fixed window from unlock; using the key does not extend it. */
         const val UNLOCK_WINDOW_MS = 60_000L
 
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"

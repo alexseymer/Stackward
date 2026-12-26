@@ -287,6 +287,8 @@ yet; the first priority is to find out whether SSH signing works on one (G2).
 
 - **Q1 → one confirmation for all hosts.** A strong-biometric prompt (or the key password) unlocks the key for
   60 s (`AgentKeyManager.UNLOCK_WINDOW_MS`); "Check all hosts" asks once. Single checks ask once per window too.
+  The window is fixed: it ends 60 s after the confirmation, using the key does not extend it, and after it the
+  next check asks again instead of failing.
 - **Q2 → password.** Phones that cannot make a biometric-bound Keystore key (below Android 13, or no strong
   biometric) keep the Ed25519 key sealed under a user password (min. 10 characters, PBKDF2-SHA256 + AES-GCM) and
   enter it per check session. No unprotected fallback exists. There is no password recovery: re-onboard.

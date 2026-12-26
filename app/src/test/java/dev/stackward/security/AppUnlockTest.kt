@@ -1,6 +1,8 @@
 package dev.stackward.security
 
 import dev.stackward.crypto.KeyAccess
+import dev.stackward.crypto.UnlockSessions
+import java.security.KeyPairGenerator
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -20,7 +22,24 @@ class AppUnlockTest {
         override fun unlockWithPassword(alias: String, password: CharArray): Boolean =
             (String(password) == this.password).also { if (it) unlocked = true }
         override fun markBiometricAuthorized() { biometricMarks++; unlocked = true }
-        override fun extendUnlockSession(alias: String) = Unit
+    }
+
+    private class SessionKeys(
+        private val sessions: UnlockSessions,
+        var passwordKey: Boolean,
+        val password: String = "right password",
+    ) : KeyAccess {
+        private val dummyPair = KeyPairGenerator.getInstance("EC").generateKeyPair()
+        var biometricMarks = 0
+        override fun isUnlocked(alias: String) =
+            if (passwordKey) sessions.softwareKey(alias) != null else sessions.isBiometricOpen()
+        override fun isPasswordKey(alias: String) = passwordKey
+        override fun unlockWithPassword(alias: String, password: CharArray): Boolean =
+            (String(password) == this.password).also { if (it) sessions.putSoftwareKey(alias, dummyPair) }
+        override fun markBiometricAuthorized() {
+            biometricMarks++
+            sessions.markBiometric()
+        }
     }
 
     private class FakeGate(var allow: Boolean = true) : UserPresenceGate {
@@ -99,5 +118,50 @@ class AppUnlockTest {
         assertEquals(PasswordRequest.Mode.CREATE, request.mode)
         request.submit("a long enough pw".toCharArray())
         assertEquals("a long enough pw", String(result.await()!!))
+    }
+
+    @Test
+    fun biometricWindow_promptsAtZero_notAt50s_againAt60s() = runBlocking {
+        var now = 0L
+        val sessions = UnlockSessions(60_000L) { now }
+        val keys = SessionKeys(sessions, passwordKey = false)
+        val gate = FakeGate()
+        val unlock = AppUnlock(keys) { "alias" }
+
+        assertTrue(unlock.ensureUnlocked(gate, "t", "s"))
+        assertEquals(1, gate.prompts)
+
+        now = 50_000L
+        assertTrue(unlock.ensureUnlocked(gate, "t", "s"))
+        assertEquals(1, gate.prompts)
+
+        now = 60_000L
+        assertTrue(unlock.ensureUnlocked(gate, "t", "s"))
+        assertEquals(2, gate.prompts)
+        assertEquals(2, keys.biometricMarks)
+    }
+
+    @Test
+    fun passwordWindow_promptsAtZero_notAt50s_againAt60s() = runBlocking {
+        var now = 0L
+        val sessions = UnlockSessions(60_000L) { now }
+        val keys = SessionKeys(sessions, passwordKey = true)
+        val gate = FakeGate()
+        val unlock = AppUnlock(keys) { "alias" }
+
+        val first = async { unlock.ensureUnlocked(gate, "t", "s") }
+        unlock.request.filterNotNull().first().submit("right password".toCharArray())
+        assertTrue(first.await())
+        assertEquals(0, gate.prompts)
+
+        now = 50_000L
+        assertTrue(unlock.ensureUnlocked(gate, "t", "s"))
+        assertTrue(unlock.request.value == null)
+
+        now = 60_000L
+        val again = async { unlock.ensureUnlocked(gate, "t", "s") }
+        unlock.request.filterNotNull().first().submit("right password".toCharArray())
+        assertTrue(again.await())
+        assertEquals(0, gate.prompts)
     }
 }
