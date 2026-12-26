@@ -4,8 +4,10 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.ConnectivityManager
 import dev.stackward.R
 import dev.stackward.StackwardApplication
+import dev.stackward.vuln.FeedUpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +34,9 @@ data class SettingsUiState(
     val showPanicConfirm: Boolean = false,
     val showRotateConfirm: Boolean = false,
     val pendingAuditExport: String? = null,
+    val feedUpdate: FeedUpdateState = FeedUpdateState.Idle(null),
+    val lastFeedSyncAt: Long? = null,
+    val showMeteredConfirm: Boolean = false,
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -45,6 +50,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     private var selectedProfileId: String? = null
+
+    init {
+        viewModelScope.launch {
+            container.vulnService.feedUpdateState.collect { state ->
+                _uiState.update { it.copy(feedUpdate = state) }
+                if (state is FeedUpdateState.Idle) {
+                    val syncedAt = runCatching { container.vulnService.lastFeedSyncAt() }.getOrNull()
+                    _uiState.update { it.copy(lastFeedSyncAt = syncedAt) }
+                }
+            }
+        }
+    }
 
     fun refresh(profileId: String? = selectedProfileId) {
         val profiles = container.profileRepository.loadAll()
@@ -159,6 +176,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, showPanicConfirm = false, error = null) }
+            container.vulnService.cancelAndClear()
             runCatching {
                 container.panicRevokeService.revoke(profile)
             }.onSuccess { result ->
@@ -171,6 +189,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
                 onComplete()
             }.onFailure { error ->
+                container.vulnService.cancelAndClear()
                 container.panicRevokeService.wipeLocalState()
                 _uiState.update {
                     it.copy(
@@ -215,6 +234,40 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun getAuditExportContent(): String {
         return container.auditLogRepository.exportJson()
+    }
+
+    fun requestFeedUpdate() {
+        if (isActiveNetworkMetered()) {
+            _uiState.update { it.copy(showMeteredConfirm = true) }
+            return
+        }
+        startFeedUpdate()
+    }
+
+    fun confirmMeteredDownload() {
+        _uiState.update { it.copy(showMeteredConfirm = false) }
+        startFeedUpdate()
+    }
+
+    fun dismissMeteredConfirm() {
+        _uiState.update { it.copy(showMeteredConfirm = false) }
+    }
+
+    private fun startFeedUpdate() {
+        viewModelScope.launch {
+            try {
+                container.vulnService.updateFeeds()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Source failures are reported on the shared StateFlow.
+            }
+        }
+    }
+
+    private fun isActiveNetworkMetered(): Boolean {
+        val manager = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+        return manager?.isActiveNetworkMetered ?: true
     }
 
     fun launchRotateWithBiometric(biometricGate: dev.stackward.ui.security.BiometricGate) {

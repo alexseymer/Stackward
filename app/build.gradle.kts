@@ -242,6 +242,8 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
 
+    implementation("com.google.code.gson:gson:2.15.0")
+
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213")
 

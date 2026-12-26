@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -94,7 +95,7 @@ fun DashboardScreen(
         actions = {
             if (uiState.isCheckingAll) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp))
-            } else if (uiState.hosts.isNotEmpty()) {
+            } else if (uiState.hosts.isNotEmpty() && !uiState.isUpdatingInventories) {
                 IconButton(onClick = { viewModel.checkAll(gate) }) {
                     Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cd_check_all))
                 }
@@ -126,6 +127,31 @@ fun DashboardScreen(
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
+                item {
+                    if (uiState.isUpdatingInventories) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp))
+                            Text(
+                                stringResource(R.string.inventory_batch_running),
+                                color = dc.primary,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    } else {
+                        TextButton(
+                            onClick = { viewModel.updateAllInventories(gate) },
+                            enabled = !uiState.isCheckingAll,
+                        ) {
+                            Text(
+                                stringResource(R.string.action_update_all_inventories),
+                                color = dc.primary,
+                            )
+                        }
+                    }
+                }
                 uiState.notice?.let { notice ->
                     item {
                         Text(
@@ -140,6 +166,16 @@ fun DashboardScreen(
                     item {
                         Text(
                             UiText.batchMessage(LocalContext.current, batch.total, batch.failed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                uiState.inventoryBatch?.let { batch ->
+                    item {
+                        Text(
+                            UiText.inventoryBatchMessage(LocalContext.current, batch.total, batch.failed),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -278,6 +314,7 @@ private fun HostListRow(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            CveSummaryLine(host)
         }
         if (host.isChecking) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -286,5 +323,31 @@ private fun HostListRow(
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cd_check_now))
             }
         }
+    }
+}
+
+@Composable
+private fun CveSummaryLine(host: HostSummary) {
+    val summary = host.cve
+    val dc = LocalDcPalette.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 2.dp),
+    ) {
+        val badge = summary.worstBand
+        if (badge != null) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(color = bandColor(badge), shape = CircleShape),
+            )
+        }
+        Text(
+            text = UiText.dashboardCveLine(LocalContext.current, summary),
+            fontSize = DcDesign.StatusLineSize,
+            lineHeight = 18.2.sp,
+            color = if (summary.hasProblem) dc.errorText else dc.onSurfaceMuted,
+            modifier = Modifier.padding(start = if (badge != null) 8.dp else 0.dp),
+        )
     }
 }

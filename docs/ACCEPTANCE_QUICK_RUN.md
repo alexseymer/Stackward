@@ -3,7 +3,7 @@
 Ziel: Nach einem Dogfood-Build die **kritischsten v1-Szenarien** in ~30–45 Minuten auf deinem echten Phone +
 mindestens einem Linux-Host prüfen und im [Sign-off-Log](ACCEPTANCE.md#9-sign-off-log) eintragen.
 
-Vollständige Kriterien: [ACCEPTANCE.md](ACCEPTANCE.md). Priorität hier: **INV-2b / #85** (Biometrie vor SSH).
+Vollständige Kriterien: [ACCEPTANCE.md](ACCEPTANCE.md). **INV-2b / FAIL-5** sind am 2026-12-08 (Build 29) auf dem Gerät durchgelaufen (Sign-off-Log). Block E ist der erste CVE-Lauf mit einem Debug-APK; der zählt **nicht** fürs Sign-off.
 
 ---
 
@@ -120,14 +120,34 @@ Nur wenn du vom **vorherigen Release-APK** (gleicher Signing-Key) kommst.
 
 ---
 
+## Block E — Erster CVE-Lauf (Debug-APK, ein Debian-Host) · ~20 Min.
+
+Nur zum Ausprobieren. Ein Debug-Lauf zählt **nicht** fürs Sign-off. Sign-off braucht ein signiertes Dogfood-APK und eine Zeile in [ACCEPTANCE.md §9](ACCEPTANCE.md#9-sign-off-log). Inventar, Feed-Download und CVE-Screens sind damit nicht geräteverifiziert.
+
+Paket `dev.stackward` (Debug) ist eine eigene App neben `dev.stackward.dogfood`. Der Host muss in der Debug-App neu onboarded werden.
+
+1. `adb install -r app-debug.apk`. **Erwartung:** Installation ok; die Dogfood-App bleibt daneben installiert.
+2. Debug-App öffnen, denselben Debian-Host neu onboarden (Host, User, einmaliges Passwort oder Key). **Erwartung:** Key und `check.sh` / `inventory.sh` liegen; Setup-Geheimnis ist weg; Host erscheint auf dem Dashboard.
+3. **Check now**, Biometrie bestätigen. **Erwartung:** Ergebnis in der Host-Ansicht; Dashboard-Zeile mit Status und „zuletzt geprüft“.
+4. Host öffnen → **Update inventory**, Biometrie bestätigen. **Erwartung:** Inventar-Alter sichtbar; der Health-Check läuft dabei nicht.
+5. Im WLAN **Update vulnerability data**. Beim ersten Laden etwa 92 MB Debian-Daten plus bis zu 260 MB Score-Dateien. **Erwartung:** Download läuft; danach Feed-Alter bzw. in den Einstellungen „Last update“ / „Letzte Aktualisierung“; kein SSH zum Host für diesen Schritt.
+6. Findings auf der Host-Ansicht lesen. **Erwartung:** Abschnitt Vulnerabilities; zuerst „Fix available“, dann „No fix yet“; fehlende oder alte CVE-Daten stehen in der CVE-Zeile, nicht als „0 CVEs“.
+7. Zwei oder drei Findings mit Fix auf dem Host mit `apt list --upgradable` vergleichen. **Erwartung:** die genannten Pakete sind dort als upgradable sichtbar (oder der Host ist inzwischen aktualisiert — dann Inventar erneut holen).
+8. App beenden und neu starten. **Erwartung:** Findings und „Last update“ / „Letzte Aktualisierung“ sind noch da.
+9. Host löschen (Wischen auf dem Dashboard oder Delete in der Host-Ansicht) und bestätigen. **Erwartung:** Host ist weg; nach erneutem Öffnen der App taucht er nicht wieder auf.
+
+**Pass (nur Debug-Notiz, kein Sign-off):** Schritte 1–9 wie oben. Bei Fail: Screenshot und kurze Notiz, keine Sign-off-Zeile.
+
+---
+
 ## Nach dem Lauf
 
 1. [ACCEPTANCE.md §9](ACCEPTANCE.md#9-sign-off-log): neue Zeilen (Datum, Scenario-ID, Pass/Fail, Build, Phone, Host, Evidence).
 2. Bei **Fail INV-2b:** Issue #85 kommentieren mit Build, Logcat-Ausschnitt, `auth.log`-Zeile.
-3. Bei **Pass INV-2b:** In #85 „verified on device“ + PRD G2 als verified markieren (im Issue-Text oder Folge-PR auf ACCEPTANCE-Spalten).
+3. INV-2b und FAIL-5 sind bereits im Sign-off-Log (2026-12-08, Build 29). Einen erneuten Pass nur eintragen, wenn du den Lauf wirklich wiederholt hast. Ein Debug-CVE-Lauf (Block E) kommt nicht ins Sign-off.
 
 ---
 
 ## v1 Release Gate (Erinnerung)
 
-Für ein formales v1 „done“ brauchst du laut [§10](ACCEPTANCE.md#10-v1-release-gate) noch u. a. alle `INV-*`, `ONB-1`, `ONB-2`, `ONB-6`, `CHK-2`, `FAIL-6`, `SEC-1`, `SEC-2`, `Q-3`. Dieser Quick-Run deckt den **Engpass** ab; den Rest in weiteren Sitzungen oder Host-VMs nachziehen.
+Für ein formales v1 „done“ brauchst du laut [§10](ACCEPTANCE.md#10-v1-release-gate) auf einem signierten Dogfood-Build: `INV-1` (kurze Capture), `INV-2b`, `INV-3`, `ONB-1`, `ONB-2`, `ONB-4`, `ONB-5`, `CHK-1`, `CHK-2`, `CHK-3`, `CHK-5`, `CVE-1` bis `CVE-9`, `SEC-1`. Alles andere ist ungetestet und blockiert v1 nicht (auch `FAIL-6`). Block E (Debug) zählt nicht.

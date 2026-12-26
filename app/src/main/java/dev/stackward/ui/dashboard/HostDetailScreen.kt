@@ -2,12 +2,12 @@ package dev.stackward.ui.dashboard
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -78,6 +78,13 @@ fun HostDetailScreen(
         )
     }
 
+    if (uiState.showMeteredConfirm) {
+        MeteredDownloadDialog(
+            onConfirm = viewModel::confirmMeteredDownload,
+            onDismiss = viewModel::dismissMeteredConfirm,
+        )
+    }
+
     StackwardScreenScaffold(
         title = {
             Text(
@@ -111,124 +118,140 @@ fun HostDetailScreen(
             }
         },
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
-            uiState.profile?.let { profile ->
-                HostLabels.connectionEndpoint(profile, uiState.result?.hostname)?.let { endpoint ->
-                    Text(
-                        endpoint,
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
-                        color = dc.onSurfaceMuted,
-                    )
-                }
-            }
-            uiState.lastCheckedAt?.let {
-                Text(
-                    stringResource(R.string.detail_last_checked, DateFormat.getDateTimeInstance().format(Date(it))),
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    color = dc.onSurfaceMuted,
-                )
-            }
-            uiState.result?.let { HostSystemInfoCard(result = it) }
-            uiState.error?.let { error ->
-                Text(
-                    stringResource(R.string.detail_check_failed, error),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                OutlinedButton(onClick = { viewModel.checkNow(gate) }, enabled = !uiState.isChecking) {
-                    Text(stringResource(R.string.action_retry))
-                }
-            }
+            // The health part is short, so it is one item; the CVE list below can be very long.
+            item(key = "health") {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    uiState.profile?.let { profile ->
+                        HostLabels.connectionEndpoint(profile, uiState.result?.hostname)?.let { endpoint ->
+                            Text(
+                                endpoint,
+                                fontSize = 14.sp,
+                                lineHeight = 21.sp,
+                                color = dc.onSurfaceMuted,
+                            )
+                        }
+                    }
+                    uiState.lastCheckedAt?.let {
+                        Text(
+                            stringResource(R.string.detail_last_checked, DateFormat.getDateTimeInstance().format(Date(it))),
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp,
+                            color = dc.onSurfaceMuted,
+                        )
+                    }
+                    uiState.result?.let { HostSystemInfoCard(result = it) }
+                    uiState.error?.let { error ->
+                        Text(
+                            stringResource(R.string.detail_check_failed, error),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        OutlinedButton(onClick = { viewModel.checkNow(gate) }, enabled = !uiState.isChecking) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
 
-            val result = uiState.result
-            if (result == null) {
-                Text(
-                    stringResource(R.string.detail_no_results),
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-            } else {
-                val visibleIssues = result.issuesIgnoringServices(uiState.ignoredServiceUnits)
-                HostBriefingSection(
-                    result = result,
-                    visibleIssues = visibleIssues,
-                    ignoredServiceUnits = uiState.ignoredServiceUnits,
-                    resultStamp = result.timestamp,
-                )
-                Text(
-                    stringResource(R.string.detail_issues_title, visibleIssues.size),
-                    fontSize = DcDesign.DetailIssuesTitleSize,
-                    fontWeight = DcDesign.DetailIssuesTitleWeight,
-                    lineHeight = 23.4.sp,
-                    color = dc.onSurface,
-                )
-                if (visibleIssues.isEmpty()) {
-                    Text(stringResource(if (result.coverageGapList().isEmpty()) R.string.detail_none_clean else R.string.detail_none_partial))
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        visibleIssues.forEach { issue ->
-                            val unit = issue.serviceUnitName()
-                            FigmaIssueCard(
-                                issue = issue,
-                                onIgnoreService = unit?.let { u -> { viewModel.ignoreFailedService(u) } },
+                    val result = uiState.result
+                    if (result == null) {
+                        Text(
+                            stringResource(R.string.detail_no_results),
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    } else {
+                        val visibleIssues = result.issuesIgnoringServices(uiState.ignoredServiceUnits)
+                        HostBriefingSection(
+                            result = result,
+                            visibleIssues = visibleIssues,
+                            ignoredServiceUnits = uiState.ignoredServiceUnits,
+                            resultStamp = result.timestamp,
+                        )
+                        Text(
+                            stringResource(R.string.detail_issues_title, visibleIssues.size),
+                            fontSize = DcDesign.DetailIssuesTitleSize,
+                            fontWeight = DcDesign.DetailIssuesTitleWeight,
+                            lineHeight = 23.4.sp,
+                            color = dc.onSurface,
+                        )
+                        if (visibleIssues.isEmpty()) {
+                            Text(stringResource(if (result.coverageGapList().isEmpty()) R.string.detail_none_clean else R.string.detail_none_partial))
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                visibleIssues.forEach { issue ->
+                                    val unit = issue.serviceUnitName()
+                                    FigmaIssueCard(
+                                        issue = issue,
+                                        onIgnoreService = unit?.let { u -> { viewModel.ignoreFailedService(u) } },
+                                    )
+                                }
+                            }
+                        }
+                        if (uiState.ignoredServiceUnits.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.detail_ignored_services_title, uiState.ignoredServiceUnits.size),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = dc.onSurfaceLabel,
+                                modifier = Modifier.padding(top = 20.dp),
+                            )
+                            Text(
+                                stringResource(R.string.detail_ignored_services_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = dc.onSurfaceMuted,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                uiState.ignoredServiceUnits.sorted().forEach { unit ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(unit, style = MaterialTheme.typography.bodyMedium, color = dc.onSurfaceMuted)
+                                        TextButton(onClick = { viewModel.unignoreFailedService(unit) }) {
+                                            Text(stringResource(R.string.action_unignore_service), color = dc.primary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val gaps = result.coverageGapList()
+                        if (gaps.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.detail_blind_spots),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
+                            )
+                            gaps.forEach { gap ->
+                                Text("• " + UiText.gap(LocalContext.current, gap), color = MaterialTheme.colorScheme.tertiary)
+                            }
+                            Text(
+                                stringResource(R.string.detail_blind_spots_explainer),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                     }
                 }
-                if (uiState.ignoredServiceUnits.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.detail_ignored_services_title, uiState.ignoredServiceUnits.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = dc.onSurfaceLabel,
-                        modifier = Modifier.padding(top = 20.dp),
-                    )
-                    Text(
-                        stringResource(R.string.detail_ignored_services_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = dc.onSurfaceMuted,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        uiState.ignoredServiceUnits.sorted().forEach { unit ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(unit, style = MaterialTheme.typography.bodyMedium, color = dc.onSurfaceMuted)
-                                TextButton(onClick = { viewModel.unignoreFailedService(unit) }) {
-                                    Text(stringResource(R.string.action_unignore_service), color = dc.primary)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                val gaps = result.coverageGapList()
-                if (gaps.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.detail_blind_spots),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
-                    )
-                    gaps.forEach { gap ->
-                        Text("• " + UiText.gap(LocalContext.current, gap), color = MaterialTheme.colorScheme.tertiary)
-                    }
-                    Text(
-                        stringResource(R.string.detail_blind_spots_explainer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
             }
+
+            vulnSection(
+                hasInventory = uiState.hasInventory,
+                scan = uiState.scan,
+                filter = uiState.findingFilter,
+                isUpdatingInventory = uiState.isUpdatingInventory,
+                inventoryError = uiState.inventoryError,
+                feedUpdate = uiState.feedUpdate,
+                onUpdateInventory = { viewModel.updateInventory(gate) },
+                onUpdateFeeds = viewModel::requestFeedUpdate,
+                onFilter = viewModel::setFindingFilter,
+            )
         }
     }
 }
