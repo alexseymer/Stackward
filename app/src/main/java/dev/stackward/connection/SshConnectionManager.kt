@@ -1,7 +1,10 @@
 package dev.stackward.connection
 
+import android.security.keystore.UserNotAuthenticatedException
 import android.util.Log
 import dev.stackward.crypto.AgentKeyManager
+import dev.stackward.crypto.KeyLockedException
+import dev.stackward.crypto.keyLockedIfKeystoreRejected
 import dev.stackward.onboarding.ServerProfile
 import dev.stackward.security.SecuritySettingsRepository
 import kotlinx.coroutines.Dispatchers
@@ -51,29 +54,24 @@ class SshConnectionManager(
         keyAlias: String? = null,
         maxAttempts: Int = DEFAULT_RETRY_ATTEMPTS,
     ): String = withContext(Dispatchers.IO) {
-        var lastError: Exception? = null
-        repeat(maxAttempts) { attempt ->
-            try {
-                val result = executeCommand(
-                    profile = profile,
-                    command = command,
-                    username = username,
-                    keyAlias = keyAlias,
-                )
-                connectionHealth.recordSuccess(profile.id)
-                return@withContext result.outputOrThrow()
-            } catch (error: dev.stackward.crypto.KeyLockedException) {
-                throw error // needs the user, not a retry
-            } catch (error: Exception) {
-                lastError = error
+        executeSshWithRetry(
+            maxAttempts = maxAttempts,
+            delayMs = { delay(it) },
+            backoffDelayMs = ::sshBackoffDelayMs,
+            isUserNotAuthenticated = { it is UserNotAuthenticatedException },
+            onSuccess = { connectionHealth.recordSuccess(profile.id) },
+            onFailure = { error -> connectionHealth.recordFailure(profile.id, error.message) },
+            onAttemptFailed = { attempt, error ->
                 Log.w(TAG, "SSH attempt ${attempt + 1}/$maxAttempts failed for ${profile.host}", error)
-                connectionHealth.recordFailure(profile.id, error.message)
-                if (attempt < maxAttempts - 1) {
-                    delay(backoffDelayMs(attempt))
-                }
-            }
+            },
+        ) {
+            executeCommand(
+                profile = profile,
+                command = command,
+                username = username,
+                keyAlias = keyAlias,
+            ).outputOrThrow()
         }
-        throw lastError ?: SshException("SSH command failed after $maxAttempts attempts")
     }
 
     suspend fun executeCommand(
@@ -351,9 +349,23 @@ class SshConnectionManager(
             when {
                 config.useAgentKey -> {
                     val alias = keyAlias ?: securitySettings.getActiveKeyAlias()
-                    val keyPair = keyManager.getKeyPair(alias)
-                        ?: throw SshException("Agent SSH key not found on device ($alias)")
-                    client.authPublickey(config.username, AgentSshKeyProvider(keyPair))
+                    try {
+                        val keyPair = keyManager.getKeyPair(alias)
+                            ?: throw SshException("Agent SSH key not found on device ($alias)")
+                        client.authPublickey(config.username, AgentSshKeyProvider(keyPair))
+                    } catch (error: KeyLockedException) {
+                        throw error
+                    } catch (error: Exception) {
+                        val locked = keyLockedIfKeystoreRejected(
+                            error,
+                            isUserNotAuthenticated = { it is UserNotAuthenticatedException },
+                        )
+                        if (locked != null) {
+                            keyManager.endUnlock(alias)
+                            throw locked
+                        }
+                        throw error
+                    }
                 }
                 !config.privateKeyPem.isNullOrBlank() -> {
                     val keyProvider = OpenSSHKeyFile()
@@ -394,10 +406,6 @@ class SshConnectionManager(
         return "'" + value.replace("'", "'\"'\"'") + "'"
     }
 
-    private fun backoffDelayMs(attempt: Int): Long {
-        return (1_000L shl attempt).coerceAtMost(30_000L)
-    }
-
     private data class ConnectedClients(
         val target: SSHClient,
         val jump: SSHClient?,
@@ -433,6 +441,45 @@ class SshConnectionManager(
         private const val COMMAND_TIMEOUT_MS = 120_000L
         private const val DEFAULT_RETRY_ATTEMPTS = 3
     }
+}
+
+internal fun sshBackoffDelayMs(attempt: Int): Long =
+    (1_000L shl attempt).coerceAtMost(30_000L)
+
+/**
+ * SSH retry loop without Android types. [KeyLockedException] and Keystore signing rejections
+ * (via [isUserNotAuthenticated] on the cause chain) abort immediately with [KeyLockedException].
+ */
+internal suspend fun executeSshWithRetry(
+    maxAttempts: Int,
+    delayMs: suspend (Long) -> Unit,
+    backoffDelayMs: (Int) -> Long,
+    isUserNotAuthenticated: (Throwable) -> Boolean,
+    onSuccess: () -> Unit,
+    onFailure: (Exception) -> Unit,
+    onAttemptFailed: (attempt: Int, error: Exception) -> Unit,
+    block: suspend () -> String,
+): String {
+    var lastError: Exception? = null
+    repeat(maxAttempts) { attempt ->
+        try {
+            val result = block()
+            onSuccess()
+            return result
+        } catch (error: KeyLockedException) {
+            throw error
+        } catch (error: Exception) {
+            val locked = keyLockedIfKeystoreRejected(error, isUserNotAuthenticated)
+            if (locked != null) throw locked
+            lastError = error
+            onAttemptFailed(attempt, error)
+            onFailure(error)
+            if (attempt < maxAttempts - 1) {
+                delayMs(backoffDelayMs(attempt))
+            }
+        }
+    }
+    throw lastError ?: SshException("SSH command failed after $maxAttempts attempts")
 }
 
 /**

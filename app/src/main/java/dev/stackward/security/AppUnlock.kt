@@ -45,7 +45,6 @@ class AppUnlock(
         mutex.withLock {
             val alias = activeAlias()
             if (keys.isUnlocked(alias)) {
-                keys.extendUnlockSession(alias)
                 return@withLock true
             }
             if (keys.isPasswordKey(alias)) {
@@ -55,7 +54,6 @@ class AppUnlock(
                     val ok = keys.unlockWithPassword(alias, password)
                     password.fill('\u0000')
                     if (ok) {
-                        keys.extendUnlockSession(alias)
                         return@withLock true
                     }
                     wrong = true
@@ -63,7 +61,6 @@ class AppUnlock(
                 false
             } else if (gate.authenticate(title, subtitle)) {
                 keys.markBiometricAuthorized()
-                keys.extendUnlockSession(alias)
                 true
             } else {
                 false
