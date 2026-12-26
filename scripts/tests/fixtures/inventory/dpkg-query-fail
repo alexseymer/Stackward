@@ -1,0 +1,4 @@
+#!/bin/sh
+# Fake dpkg-query that exists but cannot read the package database.
+echo "dpkg-query: error: failed to open package database" >&2
+exit 1

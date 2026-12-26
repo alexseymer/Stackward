@@ -11,6 +11,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 GUARDED=(
     app/src/main/java/dev/stackward/ui/dashboard/DashboardScreen.kt
     app/src/main/java/dev/stackward/ui/dashboard/HostDetailScreen.kt
+    app/src/main/java/dev/stackward/ui/dashboard/VulnSection.kt
     app/src/main/java/dev/stackward/ui/dashboard/UiText.kt
     app/src/main/java/dev/stackward/ui/settings/SettingsScreen.kt
     app/src/main/java/dev/stackward/ui/OnboardingScreen.kt

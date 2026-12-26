@@ -11,6 +11,7 @@ import dev.stackward.onboarding.ServerProfileRepository
 import dev.stackward.permissions.AuditEntry
 import dev.stackward.permissions.AuditLogRepository
 import dev.stackward.permissions.PermissionTier
+import dev.stackward.vuln.store.VulnStore
 
 data class PanicRevokeResult(
     val serverMessage: String,
@@ -30,6 +31,7 @@ class PanicRevokeService(
     private val auditLog: AuditLogRepository,
     private val connectionHealth: ConnectionHealthRepository,
     private val checkResultStore: CheckResultStore,
+    private val vulnStore: VulnStore,
 ) {
 
     suspend fun revoke(profile: ServerProfile): PanicRevokeResult {
@@ -69,6 +71,9 @@ class PanicRevokeService(
         profiles.forEach { profile ->
             checkResultStore.clear(profile.id)
         }
+
+        // A Keystore failure here must not stop the credential wipe below.
+        runCatching { vulnStore.clearAll() }
 
         keyManager.lock()
         keyManager.deleteKeypair(AgentKeyManager.KEY_ALIAS)

@@ -7,6 +7,10 @@ import dev.stackward.check.AgeUnit
 import dev.stackward.check.CoverageGap
 import dev.stackward.check.HostHealth
 import dev.stackward.check.HostHealthMapper
+import dev.stackward.vuln.DashboardCveKind
+import dev.stackward.vuln.DashboardCveSummary
+import dev.stackward.vuln.VulnDisplay
+import dev.stackward.vuln.severity.SeverityBand
 
 /** Localized text for dashboard/host-detail state. Strings live in the res values folders (strings.xml, en and de). */
 object UiText {
@@ -25,6 +29,7 @@ object UiText {
             HostHealth.STALE -> R.string.health_stale
             HostHealth.CLEAN -> R.string.health_clean
             HostHealth.ISSUES -> R.string.health_issues
+            HostHealth.UPDATES_NEEDED -> R.string.health_updates_needed
         },
     )
 
@@ -52,7 +57,11 @@ object UiText {
             }
             HostHealth.STALE -> {
                 val extra = if (host.issueCount > 0) " · $issues" else ""
-                context.getString(R.string.status_stale, checked ?: "") + extra + blind
+                withUpdatesSuffix(
+                    context,
+                    host,
+                    context.getString(R.string.status_stale, checked ?: "") + extra + blind,
+                )
             }
             HostHealth.CLEAN ->
                 if (host.blindSpots > 0) {
@@ -60,9 +69,22 @@ object UiText {
                 } else {
                     context.getString(R.string.status_clean, checked ?: "")
                 }
-            HostHealth.ISSUES -> context.getString(R.string.status_issues, issues, blind, checked ?: "")
+            HostHealth.ISSUES -> withUpdatesSuffix(
+                context,
+                host,
+                context.getString(R.string.status_issues, issues, blind, checked ?: ""),
+            )
+            HostHealth.UPDATES_NEEDED ->
+                context.getString(R.string.status_updates_needed, blind, checked ?: "")
         }
     }
+
+    private fun withUpdatesSuffix(context: Context, host: HostSummary, text: String): String =
+        if (host.updatesNeeded) {
+            text + " · " + context.getString(R.string.status_updates_suffix)
+        } else {
+            text
+        }
 
     fun batchMessage(context: Context, total: Int, failed: Int): String =
         if (failed == 0) {
@@ -70,4 +92,45 @@ object UiText {
         } else {
             context.resources.getQuantityString(R.plurals.batch_some_failed, total, total, failed)
         }
+
+    fun inventoryBatchMessage(context: Context, total: Int, failed: Int): String =
+        if (failed == 0) {
+            context.resources.getQuantityString(R.plurals.inventory_batch_ok, total, total)
+        } else {
+            context.resources.getQuantityString(R.plurals.inventory_batch_failed, total, total, failed)
+        }
+
+    fun bandCounts(context: Context, counts: Map<SeverityBand, Int>): String {
+        val parts = VulnDisplay.nonZeroBands(counts).map { (band, count) ->
+            val plural = when (band) {
+                SeverityBand.CRITICAL -> R.plurals.vuln_count_critical
+                SeverityBand.HIGH -> R.plurals.vuln_count_high
+                SeverityBand.MEDIUM -> R.plurals.vuln_count_medium
+                SeverityBand.LOW -> R.plurals.vuln_count_low
+                SeverityBand.UNSCORED -> R.plurals.vuln_count_unscored
+            }
+            context.resources.getQuantityString(plural, count, count)
+        }
+        return parts.joinToString(" · ")
+    }
+
+    fun dashboardCveLine(context: Context, summary: DashboardCveSummary): String {
+        val base = when (summary.kind) {
+            DashboardCveKind.NO_INVENTORY -> context.getString(R.string.vuln_dashboard_no_inventory)
+            DashboardCveKind.NEVER_SCANNED -> context.getString(R.string.vuln_dashboard_never_scanned)
+            DashboardCveKind.UNSUPPORTED -> context.getString(R.string.vuln_dashboard_unsupported)
+            DashboardCveKind.NO_FEED -> context.getString(R.string.vuln_dashboard_no_feed)
+            DashboardCveKind.NO_PACKAGES -> context.getString(R.string.vuln_dashboard_no_packages)
+            DashboardCveKind.SCANNED -> {
+                val counts = bandCounts(context, summary.countsByBand)
+                if (counts.isEmpty()) context.getString(R.string.vuln_dashboard_none) else counts
+            }
+        }
+        return buildList {
+            add(base)
+            if (summary.kevCount > 0) add(context.getString(R.string.vuln_dashboard_kev))
+            if (summary.dataIncomplete) add(context.getString(R.string.vuln_dashboard_incomplete))
+            if (summary.dataOutdated) add(context.getString(R.string.vuln_dashboard_outdated))
+        }.joinToString(" · ")
+    }
 }

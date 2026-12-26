@@ -16,6 +16,19 @@ import dev.stackward.security.AppUnlock
 import dev.stackward.security.KeyRotationService
 import dev.stackward.security.PanicRevokeService
 import dev.stackward.security.SecuritySettingsRepository
+import dev.stackward.vuln.FeedSyncAdapter
+import dev.stackward.vuln.HostDirectory
+import dev.stackward.vuln.ScanAdapter
+import dev.stackward.vuln.VulnService
+import dev.stackward.vuln.feed.FeedSync
+import dev.stackward.vuln.feed.HttpsFetcher
+import dev.stackward.vuln.feed.SqliteFeedStore
+import dev.stackward.vuln.inventory.InventoryRunner
+import dev.stackward.vuln.inventory.InventoryScriptBundle
+import dev.stackward.vuln.scan.VulnScanner
+import dev.stackward.vuln.store.KeystoreBlobCipher
+import dev.stackward.vuln.store.VulnStore
+import java.io.File
 
 class AppContainer(context: Context) {
 
@@ -31,6 +44,24 @@ class AppContainer(context: Context) {
     val checkScriptBundle = CheckScriptBundle(appContext)
     val checkScriptRunner = CheckScriptRunner({ profile, command -> ssh.execute(profile, command) }, checkScriptBundle)
     val checkResultStore = CheckResultStore(appContext)
+    val vulnStore = VulnStore(
+        dir = File(appContext.noBackupFilesDir, "vuln"),
+        cipher = KeystoreBlobCipher(),
+    )
+    val feedStore = SqliteFeedStore(appContext)
+    val feedSync = FeedSync(HttpsFetcher(), feedStore)
+    val vulnScanner = VulnScanner(feedStore)
+    val inventoryScriptBundle = InventoryScriptBundle(appContext)
+    val inventoryRunner = InventoryRunner({ profile, command -> ssh.execute(profile, command) }, inventoryScriptBundle)
+    val vulnService = VulnService(
+        inventoryRunner = inventoryRunner,
+        vulnStore = vulnStore,
+        feedSync = FeedSyncAdapter(feedSync),
+        scanner = ScanAdapter(vulnScanner),
+        hosts = object : HostDirectory {
+            override fun loadAll() = profileRepository.loadAll()
+        },
+    )
     val ignoredServicesRepository = IgnoredServicesRepository(appContext)
     val auditLogRepository = AuditLogRepository(appContext)
     val keyRotationService = KeyRotationService(
@@ -49,6 +80,7 @@ class AppContainer(context: Context) {
         auditLog = auditLogRepository,
         connectionHealth = connectionHealth,
         checkResultStore = checkResultStore,
+        vulnStore = vulnStore,
     )
     val onboardingFlow = OnboardingFlow(
         context = appContext,
@@ -57,5 +89,6 @@ class AppContainer(context: Context) {
         pinStore = pinStore,
         profileRepository = profileRepository,
         checkScriptRunner = checkScriptRunner,
+        inventoryRunner = inventoryRunner,
     )
 }

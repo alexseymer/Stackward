@@ -29,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.stackward.R
+import dev.stackward.ui.dashboard.MeteredDownloadDialog
+import dev.stackward.ui.dashboard.formatFeedTime
 import dev.stackward.ui.security.BiometricGate
 import dev.stackward.ui.theme.DcCard
 import dev.stackward.ui.theme.DcConfirmDialog
@@ -38,10 +40,15 @@ import dev.stackward.ui.theme.DcDangerOutlinedButton
 import dev.stackward.ui.theme.DcDesign
 import dev.stackward.ui.theme.DcLabeledValue
 import dev.stackward.ui.theme.DcOutlinedButton
+import dev.stackward.ui.theme.DcSectionLabel
+import dev.stackward.ui.theme.DcTonalButton
 import dev.stackward.ui.theme.LocalDcPalette
 import dev.stackward.ui.theme.StackwardColor
 import dev.stackward.ui.theme.StackwardScreenScaffold
 import dev.stackward.util.findFragmentActivity
+import dev.stackward.vuln.FeedUpdateState
+import dev.stackward.vuln.FeedUpdateStep
+import dev.stackward.vuln.feed.SourceSync
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -75,6 +82,13 @@ fun SettingsScreen(
                 stream.write(content.toByteArray())
             }
         }
+    }
+
+    if (uiState.showMeteredConfirm) {
+        MeteredDownloadDialog(
+            onConfirm = viewModel::confirmMeteredDownload,
+            onDismiss = viewModel::dismissMeteredConfirm,
+        )
     }
 
     if (uiState.showRotateConfirm) {
@@ -143,6 +157,12 @@ fun SettingsScreen(
             KeyProtectionCard(uiState = uiState)
 
             ConnectionCard(uiState = uiState)
+
+            VulnerabilityDataCard(
+                feedUpdate = uiState.feedUpdate,
+                lastSyncedAt = uiState.lastFeedSyncAt,
+                onUpdate = viewModel::requestFeedUpdate,
+            )
 
             AuditCard(
                 entryCount = uiState.auditEntryCount,
@@ -265,6 +285,101 @@ private fun ConnectionCard(uiState: SettingsUiState) {
             color = dc.onSurfaceMuted,
         )
     }
+}
+
+@Composable
+private fun VulnerabilityDataCard(
+    feedUpdate: FeedUpdateState,
+    lastSyncedAt: Long?,
+    onUpdate: () -> Unit,
+) {
+    val dc = LocalDcPalette.current
+    DcCard {
+        DcSectionLabel(stringResource(R.string.settings_vuln_title))
+        when (feedUpdate) {
+            is FeedUpdateState.Running -> {
+                val step = when (feedUpdate.step) {
+                    FeedUpdateStep.DEBIAN -> R.string.vuln_feed_step_debian
+                    FeedUpdateStep.KEV -> R.string.vuln_feed_step_kev
+                    FeedUpdateStep.NVD -> R.string.vuln_feed_step_nvd
+                    FeedUpdateStep.SCAN -> R.string.vuln_feed_step_scan
+                }
+                Text(
+                    stringResource(step),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = dc.onSurfaceMuted,
+                )
+            }
+            is FeedUpdateState.Idle -> {
+                val report = feedUpdate.lastReport
+                // The stored sync time, not the report time: a failed update is not an update.
+                Text(
+                    if (lastSyncedAt == null) {
+                        stringResource(R.string.settings_vuln_never)
+                    } else {
+                        stringResource(R.string.settings_vuln_last, formatFeedTime(lastSyncedAt))
+                    },
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    color = dc.onSurface,
+                )
+                if (report != null) {
+                    if (report.needsInventory) {
+                        Text(
+                            stringResource(R.string.vuln_needs_inventory),
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = dc.errorText,
+                        )
+                    }
+                    SourceLine(stringResource(R.string.settings_vuln_source_debian), report.debian)
+                    SourceLine(stringResource(R.string.settings_vuln_source_kev), report.kev)
+                    SourceLine(stringResource(R.string.settings_vuln_source_nvd), report.nvd)
+                    report.scanError?.let { error ->
+                        Text(
+                            stringResource(R.string.settings_vuln_scan_error, error),
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = dc.errorText,
+                        )
+                    }
+                }
+            }
+        }
+        DcTonalButton(
+            onClick = onUpdate,
+            enabled = feedUpdate !is FeedUpdateState.Running,
+        ) {
+            Text(
+                stringResource(R.string.vuln_update_feeds),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SourceLine(label: String, source: SourceSync?) {
+    if (source == null) return
+    val dc = LocalDcPalette.current
+    val text = if (source.success) {
+        LocalContext.current.resources.getQuantityString(
+            R.plurals.settings_vuln_source_ok,
+            source.recordCount,
+            label,
+            source.recordCount,
+        )
+    } else {
+        stringResource(R.string.settings_vuln_source_fail, label, source.error ?: "")
+    }
+    Text(
+        text,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
+        color = if (source.success) dc.onSurface else dc.errorText,
+    )
 }
 
 @Composable
