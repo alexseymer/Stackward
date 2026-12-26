@@ -1,16 +1,18 @@
 package dev.stackward.crypto
 
+import androidx.annotation.VisibleForTesting
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
-import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
  * In-memory store for one-time bootstrap credentials (SSH password, pasted PEM).
  *
- * Values are AES-256-CBC encrypted with an ephemeral session key and are never
- * written to disk. [clear] wipes all slots — call after key install or on failure.
+ * Values are AES-256-GCM encrypted (random 12-byte IV per entry, 128-bit tag) with an
+ * ephemeral session key and are never written to disk. A modified entry fails the tag
+ * check and reads as absent. [clear] wipes all slots — call after key install or on failure.
  */
 class SessionSecretVault {
 
@@ -51,19 +53,23 @@ class SessionSecretVault {
     private fun encrypt(plaintext: ByteArray): ByteArray {
         val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(CIPHER)
-        cipher.init(Cipher.ENCRYPT_MODE, keySpec(), IvParameterSpec(iv))
+        cipher.init(Cipher.ENCRYPT_MODE, keySpec(), GCMParameterSpec(TAG_BITS, iv))
         val ciphertext = cipher.doFinal(plaintext)
         return iv + ciphertext
     }
 
     private fun decrypt(sealed: ByteArray): ByteArray {
-        require(sealed.size > IV_BYTES) { "Invalid sealed payload" }
+        require(sealed.size >= IV_BYTES + TAG_BITS / 8) { "Invalid sealed payload" }
         val iv = sealed.copyOfRange(0, IV_BYTES)
         val ciphertext = sealed.copyOfRange(IV_BYTES, sealed.size)
         val cipher = Cipher.getInstance(CIPHER)
-        cipher.init(Cipher.DECRYPT_MODE, keySpec(), IvParameterSpec(iv))
+        cipher.init(Cipher.DECRYPT_MODE, keySpec(), GCMParameterSpec(TAG_BITS, iv))
         return cipher.doFinal(ciphertext)
     }
+
+    /** The stored ciphertext itself (not a copy), so a test can tamper with it. */
+    @VisibleForTesting
+    internal fun sealedEntry(slot: Slot): ByteArray? = secrets[slot]
 
     private fun keySpec(): SecretKeySpec =
         SecretKeySpec(sessionKey.copyOf(), "AES")
@@ -73,8 +79,9 @@ class SessionSecretVault {
     }
 
     companion object {
-        private const val CIPHER = "AES/CBC/PKCS5Padding"
+        private const val CIPHER = "AES/GCM/NoPadding"
         private const val KEY_BYTES = 32
-        private const val IV_BYTES = 16
+        private const val IV_BYTES = 12
+        private const val TAG_BITS = 128
     }
 }

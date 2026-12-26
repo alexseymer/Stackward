@@ -13,6 +13,7 @@ import dev.stackward.onboarding.BootstrapAuthMethod
 import dev.stackward.onboarding.BootstrapLogin
 import dev.stackward.onboarding.BootstrapResult
 import dev.stackward.onboarding.HostType
+import dev.stackward.onboarding.KeyUnlockGuard
 import dev.stackward.onboarding.PortKnocker
 import dev.stackward.onboarding.ServerProfile
 import dev.stackward.permissions.AuditEntry
@@ -462,12 +463,24 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             try {
                 val login = openLogin()
                 val knockPorts = PortKnocker.parseSequence(state.knockSequence)
+                val unlockGuard = KeyUnlockGuard {
+                    withContext(Dispatchers.Main) {
+                        prepareHostUnlock(
+                            container = container,
+                            gate = gate,
+                            appUnlock = container.appUnlock,
+                            keyManager = keyManager,
+                            str = ::str,
+                        )
+                    }
+                }
                 val result = withContext(Dispatchers.IO) {
                     onboardingFlow.start(
                         host = state.host,
                         port = state.port.toInt(),
                         agentUsername = state.agentUsername,
                         login = login,
+                        unlockGuard = unlockGuard,
                         jumpHost = state.resolvedJumpHost,
                         jumpHostPort = state.resolvedJumpHostPort ?: 22,
                         knockPorts = knockPorts,

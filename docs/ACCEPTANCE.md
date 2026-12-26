@@ -156,7 +156,7 @@ Open issues that still need a device run before they can close:
 
 | Issue | Scenarios it must satisfy |
 |---|---|
-| [#85](https://github.com/alexseymer/Stackward/issues/85) Biometric unlock before SSH — **device verified 2026-12-08 (build 29)** for INV-2b / FAIL-5; CHK-3 formal 10-run still open | INV-2b ✅, FAIL-5 ✅, FAIL-6, CHK-3 |
+| [#85](https://github.com/alexseymer/Stackward/issues/85) Biometric unlock before SSH — **device verified 2026-12-08 (build 29)** for INV-2b / FAIL-5; CHK-3 formal 10-run still open | INV-2b ⬜ (re-run for the fixed window), FAIL-5 ✅, FAIL-6, CHK-3 |
 | [#100](https://github.com/alexseymer/Stackward/issues/100) Localization and accessibility (TalkBack, 200% font) | Q-4 |
 
 Closed, code built, scenarios still unverified: #86 (INV-2), #87 (ONB-1), #88 (CHK-5), #89 (CHK-1, CHK-6),
