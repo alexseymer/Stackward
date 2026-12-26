@@ -10,6 +10,11 @@ updates:
       - dependencies
     reviewers:
       - alexseymer
+    ignore:
+      # Kotlin held at 2.4.21: CodeQL cannot analyze Kotlin 2.5 yet, so the security scan fails on 2.5.0.
+      # Remove this once CodeQL supports it: https://github.com/github/codeql/issues/23167
+      - dependency-name: org.jetbrains.kotlin.plugin.compose
+        versions: [">=2.5.0"]
 
   - package-ecosystem: github-actions
     directory: /
