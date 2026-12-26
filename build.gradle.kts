@@ -21,7 +21,9 @@ buildscript {
 
 plugins {
     id("com.android.application") version "9.5.3" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
+    // Held at 2.4.21: CodeQL cannot analyze Kotlin 2.5 yet, so the security scan fails on 2.5.0.
+    // Go back to the current Kotlin release once CodeQL supports it: https://github.com/github/codeql/issues/23167
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
 }
 
 @Suppress("UNCHECKED_CAST")
