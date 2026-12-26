@@ -6,6 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.stackward.R
 import dev.stackward.StackwardApplication
+import dev.stackward.security.KeyTargets
+import dev.stackward.security.KeyUnlocker
+import dev.stackward.security.RotationOutcome
+import dev.stackward.ui.security.BiometricGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,9 +60,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val lastFailure = profile?.let { container.connectionHealth.getLastFailureAt(it.id) }
 
         val keys = container.keyManager
+        val activeAlias = container.securitySettings.getActiveKeyAlias()
         _uiState.update {
             it.copy(
-                sshKeyUsesFingerprint = keys.hasKeypair() && keys.usesHardwareKeystore(),
+                sshKeyUsesFingerprint = keys.hasKeypair(activeAlias) && keys.usesHardwareKeystore(activeAlias),
                 deviceSupportsFingerprintKey = keys.deviceSupportsFingerprintKey(),
                 profileHost = profile?.host,
                 profilePort = profile?.port,
@@ -89,9 +94,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showRotateConfirm = false) }
     }
 
-    fun rotateKey() {
-        val profile = requireSelectedProfile()
-        if (profile == null) {
+    fun rotateKey(biometricGate: BiometricGate) {
+        val targets = KeyTargets.from(container.profileRepository.loadAll())
+        if (targets.isEmpty()) {
             _uiState.update { it.copy(error = str(R.string.msg_no_server)) }
             return
         }
@@ -106,11 +111,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             } else {
                 null
             }
+            val unlocker = KeyUnlocker { alias ->
+                container.appUnlock.ensureUnlocked(
+                    biometricGate,
+                    title = str(R.string.bio_rotate_title),
+                    subtitle = str(R.string.bio_rotate_subtitle),
+                    alias = alias,
+                )
+            }
             try {
-                val result = run {
+                val outcome = run {
                     while (true) {
                         try {
-                            return@run container.keyRotationService.rotate(profile, newKeyPassword)
+                            return@run container.keyRotationService.rotate(targets, newKeyPassword, unlocker)
                         } catch (_: dev.stackward.crypto.SoftwareKeyPasswordRequiredException) {
                             newKeyPassword?.fill('\u0000')
                             newKeyPassword = container.appUnlock.askNewPassword() ?: run {
@@ -122,11 +135,41 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     @Suppress("UNREACHABLE_CODE")
                     error("unreachable")
                 }
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        statusMessage = result.message,
-                    )
+                when (outcome) {
+                    is RotationOutcome.Rotated -> {
+                        val message = if (outcome.oldKeyStillOn.isEmpty()) {
+                            str(R.string.msg_rotation_done)
+                        } else {
+                            str(R.string.msg_rotation_done_leftover, outcome.oldKeyStillOn.joinToString(", "))
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isBusy = false,
+                                statusMessage = message,
+                            )
+                        }
+                    }
+                    is RotationOutcome.Aborted -> {
+                        var error = if (outcome.cancelled) {
+                            str(R.string.msg_rotation_cancelled)
+                        } else if (outcome.failedHosts.isNotEmpty()) {
+                            str(R.string.msg_rotation_aborted_hosts, outcome.failedHosts.joinToString(", "))
+                        } else {
+                            outcome.reason ?: str(R.string.msg_rotation_failed)
+                        }
+                        if (outcome.newKeyStillOn.isNotEmpty()) {
+                            error += " " + str(
+                                R.string.msg_rotation_new_key_leftover,
+                                outcome.newKeyStillOn.joinToString(", "),
+                            )
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isBusy = false,
+                                error = error,
+                            )
+                        }
+                    }
                 }
                 refresh()
             } catch (error: Exception) {
@@ -217,7 +260,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         return container.auditLogRepository.exportJson()
     }
 
-    fun launchRotateWithBiometric(biometricGate: dev.stackward.ui.security.BiometricGate) {
+    fun launchRotateWithBiometric(biometricGate: BiometricGate) {
         viewModelScope.launch {
             val authed = container.appUnlock.ensureUnlocked(biometricGate,
                 title = str(R.string.bio_rotate_title),
@@ -227,7 +270,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(error = str(R.string.msg_biometric_failed)) }
                 return@launch
             }
-            rotateKey()
+            rotateKey(biometricGate)
         }
     }
 

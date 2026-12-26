@@ -25,6 +25,7 @@ class OnboardingFlow(
     private val pinStore: HostKeyPinStore,
     private val profileRepository: ServerProfileRepository,
     private val checkScriptRunner: CheckScriptRunner,
+    private val activeKeyAlias: () -> String,
 ) {
 
     companion object {
@@ -48,7 +49,7 @@ class OnboardingFlow(
         jumpHostPort: Int = 22,
         knockPorts: List<Int> = emptyList(),
     ): BootstrapResult {
-        require(keyManager.hasKeypair()) {
+        require(keyManager.hasKeypair(activeKeyAlias())) {
             "Generate an SSH key before provisioning"
         }
         require(agentUsername.isNotBlank()) { "Agent username required" }
@@ -69,7 +70,7 @@ class OnboardingFlow(
             PortKnocker.knock(host = host, ports = knockPorts)
         }
 
-        val publicKey = keyManager.getPublicKeyOpenSSH()
+        val publicKey = keyManager.getPublicKeyOpenSSH(activeKeyAlias())
         val loginConfig = login.toSshConfig(host, port, agentUsername)
 
         var jumpFingerprint: String? = null

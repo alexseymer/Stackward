@@ -17,7 +17,10 @@ class SecuritySettingsRepository(context: Context) {
     }
 
     fun setActiveKeyAlias(alias: String) {
-        prefs.edit().putString(KEY_ACTIVE_ALIAS, alias).apply()
+        val written = prefs.edit().putString(KEY_ACTIVE_ALIAS, alias).commit()
+        if (!written) {
+            throw IllegalStateException("Failed to persist active key alias")
+        }
     }
 
     fun getInactiveKeyAlias(): String {

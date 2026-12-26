@@ -163,7 +163,7 @@
     <string name="settings_rotate_button">Rotate SSH key</string>
     <string name="settings_panic_button">Emergency revoke</string>
     <string name="settings_rotate_title">Rotate SSH key?</string>
-    <string name="settings_rotate_body">Generates a new device key, pushes it to the server, verifies access, then revokes the old key. Requires biometric approval.</string>
+    <string name="settings_rotate_body">Rotates the SSH key on ALL hosts and jump hosts: a new key is generated, added to every host and checked there. Only when every host accepts it does it become active and the old key is removed everywhere. If a host is unreachable, nothing changes. Requires biometric approval.</string>
     <string name="settings_rotate_confirm">Rotate</string>
     <string name="settings_panic_title">Emergency revoke?</string>
     <string name="settings_panic_body">Removes all stackward-agent keys on the server and wipes local credentials. You will need to set the host up again. Export the audit log first if needed.</string>
@@ -242,6 +242,11 @@
     <string name="msg_key_installed">Key installed and verified as %1$s</string>
     <string name="msg_no_server">No server selected</string>
     <string name="msg_rotation_failed">Key rotation failed</string>
+    <string name="msg_rotation_done">Key rotated on all hosts.</string>
+    <string name="msg_rotation_done_leftover">Key rotated. Remove the old key line by hand on: %1$s</string>
+    <string name="msg_rotation_aborted_hosts">Rotation cancelled, the old key stays active everywhere. Not reachable or rejected: %1$s</string>
+    <string name="msg_rotation_cancelled">Rotation cancelled, the old key stays active everywhere.</string>
+    <string name="msg_rotation_new_key_leftover">The unused new key line could not be removed on: %1$s</string>
     <string name="msg_panic_failed">Panic revoke failed; local credentials wiped</string>
     <string name="msg_export_done">Audit log exported</string>
     <string name="msg_export_failed">Export failed</string>

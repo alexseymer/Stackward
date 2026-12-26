@@ -157,7 +157,7 @@
     <string name="settings_rotate_button">SSH-Schlüssel erneuern</string>
     <string name="settings_panic_button">Notfall-Sperrung</string>
     <string name="settings_rotate_title">SSH-Schlüssel erneuern?</string>
-    <string name="settings_rotate_body">Erzeugt einen neuen Geräteschlüssel, überträgt ihn zum Server, prüft den Zugang und entfernt dann den alten Schlüssel. Erfordert biometrische Bestätigung.</string>
+    <string name="settings_rotate_body">Erneuert den SSH-Schlüssel auf ALLEN Hosts und Jump-Hosts: Ein neuer Schlüssel wird erzeugt, auf jedem Host hinzugefügt und dort geprüft. Erst wenn jeder Host ihn akzeptiert, wird er aktiv und der alte Schlüssel überall entfernt. Ist ein Host nicht erreichbar, ändert sich nichts. Erfordert biometrische Bestätigung.</string>
     <string name="settings_rotate_confirm">Erneuern</string>
     <string name="settings_panic_title">Notfall-Sperrung?</string>
     <string name="settings_panic_body">Entfernt alle stackward-agent-Schlüssel auf dem Server und löscht die lokalen Zugangsdaten. Du musst den Host danach neu einrichten. Exportiere vorher bei Bedarf das Audit-Protokoll.</string>
@@ -236,6 +236,11 @@
     <string name="msg_key_installed">Schlüssel installiert und geprüft als %1$s</string>
     <string name="msg_no_server">Kein Server ausgewählt</string>
     <string name="msg_rotation_failed">Schlüsselerneuerung fehlgeschlagen</string>
+    <string name="msg_rotation_done">Schlüssel auf allen Hosts erneuert.</string>
+    <string name="msg_rotation_done_leftover">Schlüssel erneuert. Entferne die alte Schlüsselzeile von Hand auf: %1$s</string>
+    <string name="msg_rotation_aborted_hosts">Erneuerung abgebrochen, der alte Schlüssel bleibt überall aktiv. Nicht erreichbar oder abgelehnt: %1$s</string>
+    <string name="msg_rotation_cancelled">Erneuerung abgebrochen, der alte Schlüssel bleibt überall aktiv.</string>
+    <string name="msg_rotation_new_key_leftover">Die ungenutzte neue Schlüsselzeile konnte nicht entfernt werden auf: %1$s</string>
     <string name="msg_panic_failed">Notfall-Sperrung fehlgeschlagen; lokale Zugangsdaten gelöscht</string>
     <string name="msg_export_done">Audit-Protokoll exportiert</string>
     <string name="msg_export_failed">Export fehlgeschlagen</string>

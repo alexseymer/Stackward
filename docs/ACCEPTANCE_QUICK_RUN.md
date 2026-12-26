@@ -53,6 +53,10 @@ Dieser Block entscheidet, ob der Kernpfad funktioniert.
 
 **Pass:** Neuer Biometrie-Prompt.
 
+4. Fall bei etwa 50 Sekunden: neuer Check mit Prompt, dann **bei ~50 s** noch einmal checken (kein Prompt), dann **bei ~90 s** nach dem Prompt erneut checken.
+
+**Pass:** Bei ~50 s kein Prompt; bei ~90 s ein neuer Prompt und der Check läuft, keine Fehlermeldung. Das Fenster ist fest (OFF-022): Der Check bei ~50 s verlängert es nicht.
+
 ### A4 — Latenz (CHK-3, grob)
 
 Stopuhr: Ende Biometrie-Bestätigung → Ergebnis sichtbar auf **LAN-Host**.

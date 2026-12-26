@@ -12,10 +12,12 @@ import dev.stackward.crypto.AgentKeyManager
 import dev.stackward.onboarding.OnboardingFlow
 import dev.stackward.onboarding.ServerProfileRepository
 import dev.stackward.permissions.AuditLogRepository
+import dev.stackward.security.AgentRotationKeys
 import dev.stackward.security.AppUnlock
 import dev.stackward.security.KeyRotationService
 import dev.stackward.security.PanicRevokeService
 import dev.stackward.security.SecuritySettingsRepository
+import dev.stackward.security.SshKeyRemote
 
 class AppContainer(context: Context) {
 
@@ -33,11 +35,11 @@ class AppContainer(context: Context) {
     val checkResultStore = CheckResultStore(appContext)
     val ignoredServicesRepository = IgnoredServicesRepository(appContext)
     val auditLogRepository = AuditLogRepository(appContext)
+    val keyRemote = SshKeyRemote(ssh)
     val keyRotationService = KeyRotationService(
-        keyManager = keyManager,
-        securitySettings = securitySettings,
-        ssh = ssh,
-        auditLog = auditLogRepository,
+        AgentRotationKeys(keyManager, securitySettings),
+        keyRemote,
+        { auditLogRepository.append(it) },
     )
     val panicRevokeService = PanicRevokeService(
         context = appContext,
@@ -57,5 +59,6 @@ class AppContainer(context: Context) {
         pinStore = pinStore,
         profileRepository = profileRepository,
         checkScriptRunner = checkScriptRunner,
+        activeKeyAlias = { securitySettings.getActiveKeyAlias() },
     )
 }
