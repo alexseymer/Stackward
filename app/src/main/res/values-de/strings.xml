@@ -160,8 +160,12 @@
     <string name="settings_rotate_body">Erneuert den SSH-Schlüssel auf ALLEN Hosts und Jump-Hosts: Ein neuer Schlüssel wird erzeugt, auf jedem Host hinzugefügt und dort geprüft. Erst wenn jeder Host ihn akzeptiert, wird er aktiv und der alte Schlüssel überall entfernt. Ist ein Host nicht erreichbar, ändert sich nichts. Erfordert biometrische Bestätigung.</string>
     <string name="settings_rotate_confirm">Erneuern</string>
     <string name="settings_panic_title">Notfall-Sperrung?</string>
-    <string name="settings_panic_body">Entfernt alle stackward-agent-Schlüssel auf dem Server und löscht die lokalen Zugangsdaten. Du musst den Host danach neu einrichten. Exportiere vorher bei Bedarf das Audit-Protokoll.</string>
+    <string name="settings_panic_body">Entfernt die Stackward-Schlüssel dieses Telefons (nur diese, andere Zeilen in authorized_keys bleiben) von jedem Host und Jump-Host, den es innerhalb von 30 Sekunden erreicht, und löscht danach immer Schlüssel, Hosts und Ergebnisse auf dem Telefon. Hosts, die es nicht erreicht, werden aufgelistet, damit du den Schlüssel dort selbst entfernen kannst. Exportiere vorher bei Bedarf das Audit-Protokoll.</string>
     <string name="settings_panic_confirm">Alles sperren</string>
+    <string name="panic_result_title">Notfall-Sperrung ausgeführt</string>
+    <string name="panic_result_all_removed">Der Schlüssel wurde von jedem Host entfernt. Das Telefon wurde gelöscht.</string>
+    <string name="panic_result_remaining">Das Telefon wurde gelöscht. Der Schlüssel kann noch auf diesen Hosts liegen, entferne ihn dort von Hand:\n%1$s</string>
+    <string name="panic_result_ok">OK</string>
 
     <!-- Onboarding -->
     <string name="onb_title">Stackward einrichten</string>
@@ -251,7 +255,7 @@
     <string name="bio_rotate_title">SSH-Schlüssel erneuern</string>
     <string name="bio_rotate_subtitle">Biometrische Bestätigung zum Erneuern der Zugangsdaten erforderlich</string>
     <string name="bio_panic_title">Notfall-Sperrung</string>
-    <string name="bio_panic_subtitle">Entfernt den Serverzugang und löscht lokale Zugangsdaten</string>
+    <string name="bio_panic_subtitle">Entfernt die Schlüssel dieses Telefons von allen Hosts und löscht lokale Zugangsdaten</string>
 
     <!-- Unlock -->
     <string name="unlock_title">Hosts prüfen</string>

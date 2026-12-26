@@ -42,8 +42,7 @@ class AppContainer(context: Context) {
         { auditLogRepository.append(it) },
     )
     val panicRevokeService = PanicRevokeService(
-        context = appContext,
-        ssh = ssh,
+        remote = keyRemote,
         keyManager = keyManager,
         securitySettings = securitySettings,
         profileRepository = profileRepository,

@@ -36,6 +36,7 @@ data class SettingsUiState(
     val showPanicConfirm: Boolean = false,
     val showRotateConfirm: Boolean = false,
     val pendingAuditExport: String? = null,
+    val panicResult: List<String>? = null,
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -76,11 +77,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             )
         }
     }
-
-    private fun requireSelectedProfile() =
-        selectedProfileId?.let { id ->
-            container.profileRepository.loadAll().firstOrNull { it.id == id }
-        } ?: container.profileRepository.loadAll().firstOrNull()
 
     fun clearStatus() {
         _uiState.update { it.copy(statusMessage = null, error = null) }
@@ -193,9 +189,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(showPanicConfirm = false) }
     }
 
-    fun panicRevoke(onComplete: () -> Unit) {
-        val profile = requireSelectedProfile()
-        if (profile == null) {
+    fun panicRevoke() {
+        if (container.profileRepository.loadAll().isEmpty()) {
             _uiState.update { it.copy(error = str(R.string.msg_no_server)) }
             return
         }
@@ -203,27 +198,31 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true, showPanicConfirm = false, error = null) }
             runCatching {
-                container.panicRevokeService.revoke(profile)
+                container.panicRevokeService.revoke()
             }.onSuccess { result ->
                 _uiState.update {
                     it.copy(
                         isBusy = false,
                         pendingAuditExport = result.auditExport,
-                        statusMessage = result.serverMessage,
+                        panicResult = result.keyMayRemainOn,
                     )
                 }
-                onComplete()
-            }.onFailure { error ->
-                container.panicRevokeService.wipeLocalState()
+            }.onFailure {
+                // revoke() already wiped in its finally; this is only a second attempt and must not throw.
+                runCatching { container.panicRevokeService.wipeLocalState() }
                 _uiState.update {
                     it.copy(
                         isBusy = false,
-                        error = error.message ?: str(R.string.msg_panic_failed),
+                        error = str(R.string.msg_panic_failed),
+                        panicResult = emptyList(),
                     )
                 }
-                onComplete()
             }
         }
+    }
+
+    fun dismissPanicResult() {
+        _uiState.update { it.copy(panicResult = null) }
     }
 
     fun exportAuditLog(uri: Uri) {
@@ -276,8 +275,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun launchPanicWithBiometric(
         biometricGate: dev.stackward.ui.security.BiometricGate,
-        onPanicRevoked: () -> Unit,
-        onExportPrompt: () -> Unit,
     ) {
         viewModelScope.launch {
             val authed = container.appUnlock.ensureUnlocked(biometricGate,
@@ -288,10 +285,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(error = str(R.string.msg_biometric_failed)) }
                 return@launch
             }
-            panicRevoke {
-                onPanicRevoked()
-                onExportPrompt()
-            }
+            panicRevoke()
         }
     }
 }
