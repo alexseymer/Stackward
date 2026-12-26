@@ -42,6 +42,12 @@ Scenario IDs are stable: `INV` (product invariants), `ONB` (onboarding), `CHK`
 (running a check), `ACT` (actions, removed in v1), `FAIL` (failure handling), `SEC` (recovery and
 security), `CVE` (software inventory and CVE scan), `Q` (quality). Open issues reference them.
 
+**Storage-check build.** `adb shell run-as` only works on debuggable apps, and the signed dogfood build is not
+one. The storage part of ONB-2, CVE-9 and SEC-1 is therefore run on a debug build of the same commit, with
+`stackward.dev.prefill` off (prefill compiles the test password into the app). Everything else in these scenarios
+runs on the signed build. The sign-off log gets one row per build and names the commit. The scenario is Verified
+only when both rows pass.
+
 ## 2. Test setup
 
 | Item | Requirement |
@@ -74,7 +80,7 @@ promises the app makes; most of them are currently untested.
 | ID | Scenario | Pass criteria | Built | Verified |
 |---|---|---|---|---|
 | **ONB-1** | **First check from the app alone.** **v1 gate**. *Given* Host A and a clean app, *when* I onboard with the one-time password and then tap "Check now", *then* … | Results appear with no admin script run. Wall-clock from "start setup" to first results is **under 5 minutes** (median of 3 runs on a fresh host). | ⚠️ (app installs check.sh, #122; not run on a real host) | ⬜ |
-| **ONB-2** | **The setup secret is not kept.** **v1 gate**. *When* setup succeeds and when it fails, *then* … | The password/private key is gone from app storage, logs and the process after setup (check with `adb shell run-as` and a logcat grep for the secret). | ✅ | ⬜ |
+| **ONB-2** | **The setup secret is not kept.** **v1 gate**. *When* setup succeeds and when it fails, *then* … | The password/private key is gone from app storage, logs and the process after setup. Logs: logcat grep for the secret on the signed build. App storage: `adb shell run-as` on a storage-check build (section 1). | ✅ | ⬜ |
 | **ONB-3** | **Elevated account needs acknowledgment.** *untested, not blocking v1.* *Given* I connect as root or a passwordless-sudo user, *then* … | The app warns, will not continue until acknowledged, and records the acknowledgment in the audit log. | ✅ | ⬜ |
 | **ONB-4** | **Jump host.** **v1 gate**. *When* I onboard Host A through the bastion, *then* … | It works; the bastion is not listed as a monitored host; each hop's host key is pinned separately. | ✅ | ⬜ |
 | **ONB-5** | **Port knock.** **v1 gate**. *Given* a host that opens SSH only after a knock sequence, *then* … | The app connects after knocking. | ✅ | ⬜ |
@@ -106,7 +112,7 @@ JVM tests named below prove library and service behaviour, not the Compose scree
 | **CVE-6** | **No false all-clear.** **v1 gate**. *Given* no inventory, no feed, a feed older than 3 days, or an inventory older than 7 days, *then* … | The host is not shown as having 0 CVEs. The missing or stale state is visible, with ages. Missing or outdated CVE data keeps the health status. | ✅ (`VulnScannerTest.noFeed_whenLastSyncMissing`, `feedStaleAndInventoryStale_boundaries`; `VulnDisplayTest.storedResult_becomesOutdatedAfterTheScan`, `dashboard_incompleteFeedIsFlagged`; screen untested) | ⬜ |
 | **CVE-7** | **Dashboard counts.** **v1 gate**. *Given* a scanned host with mixed bands and a KEV finding, *then* … | The row shows counts per band, coloured by the worst band, with a KEV marker. A critical or KEV finding with a fix sets "Updates needed" when no worse health state applies; without a fix it is still counted and coloured. | ✅ (`VulnDisplayTest.dashboard_scannedUsesHasProblemOnlyFromScanResult`, `hasProblem_needsAnAvailableFix`; screen untested) | ⬜ |
 | **CVE-8** | **Feed request leaks no inventory.** **v1 gate**. *Given* the observer watching feed traffic, *when* I update vulnerability data, *then* … | Requests are HTTPS GETs of whole files to the three allowlisted hosts, with no query string and no package, version or hostname. | ⚠️ (`HttpsFetcherTest`, `FeedSyncTest.incremental_fetchesOnlyChangedDebianIds`; device network audit ⬜) | ⬜ |
-| **CVE-9** | **Inventory encrypted at rest.** **v1 gate**. *When* I inspect app storage after an inventory update, *then* … | Inventory and findings files are not plaintext JSON; they live under app-private storage; backup is disabled. | ⚠️ (`VulnStoreTest` with a JVM cipher stand-in; `allowBackup="false"`; Keystore path not device-verified) | ⬜ |
+| **CVE-9** | **Inventory encrypted at rest.** **v1 gate**. *When* I inspect app storage after an inventory update, *then* … | Inventory and findings files are not plaintext JSON; they live under app-private storage; backup is disabled. File contents are checked on a storage-check build (section 1); the backup setting on the signed build. | ⚠️ (`VulnStoreTest` with a JVM cipher stand-in; `allowBackup="false"`; Keystore path not device-verified) | ⬜ |
 | **CVE-10** | **Updates-needed status.** *untested, not blocking v1.* *Given* a reachable host whose last check is fresh, *when* apt reports pending security updates, or a critical or known-exploited CVE has a fix, and there are no other health issues, *then* … | The dashboard row says "Updates needed". Status order is unreachable, never checked, stale, other issues, updates needed, clean. Missing or outdated CVE data keeps the health status and is said on the CVE line (also for Ubuntu). | ✅ (built; screen untested) | ⬜ |
 | **CVE-11** | **Update all inventories.** *untested, not blocking v1.* *Given* two or more hosts, *when* I tap "Update all inventories" on the dashboard and confirm once, *then* … | One unlock covers the batch; hosts are updated one after another; the health check is not run; no feed is downloaded. | ✅ (built; screen untested) | ⬜ |
 | **CVE-12** | **Removing a host deletes its inventory.** *untested, not blocking v1.* *Given* a host with a stored inventory and CVE findings, *when* I swipe it away on the dashboard or delete it on host detail, *then* … | The host is gone from the dashboard. Its inventory and CVE findings are gone from app storage. The server is unchanged. | ✅ (`removeProvisionedHost` → `VulnService.forgetHost`; screen untested) | ⬜ |
@@ -133,7 +139,7 @@ thing that is wrong.
 
 | ID | Scenario | Pass criteria | Built | Verified |
 |---|---|---|---|---|
-| **SEC-1** | **Panic revoke.** **v1 gate**. *When* I trigger it on the phone, *then* … | Server-side key removed where reachable; all local keys, profiles, pins, results, inventory, findings and audit entries gone; the app returns to onboarding. | ⚠️ (`PanicRevokeService` calls `VulnStore.clearAll`; device ⬜) | ⬜ |
+| **SEC-1** | **Panic revoke.** **v1 gate**. *When* I trigger it on the phone, *then* … | Server-side key removed where reachable; all local keys, profiles, pins, results, inventory, findings and audit entries gone; the app returns to onboarding. App storage is also inspected on a storage-check build (section 1): no key, profile, pin, result, inventory, finding or audit file is left. | ⚠️ (`PanicRevokeService` calls `VulnStore.clearAll`; device ⬜) | ⬜ |
 | **SEC-2** | **Lost phone.** *untested, not blocking v1.* *When* an admin clears `~stackward-agent/.ssh/authorized_keys` on a host (see `docs/INSTALL.md`), *then* … | The phone can no longer log in to that host (verify from the phone). | ✅ | ⬜ |
 | **SEC-3** | **Key rotation.** *untested, not blocking v1.* *When* I rotate the key, *then* … | The new key works, the old one is rejected by the host. | ✅ | ⬜ |
 | **SEC-5** | **Audit log.** *untested, not blocking v1.* *When* I rotate the key, then export the log, *then* … | Every key rotation, panic revoke and elevation acknowledgment appears with time, command and outcome. | ✅ | ⬜ |
@@ -165,7 +171,7 @@ run counts. This table does not change any scenario or the gate.
 | INV-2b | `pc` | Already verified 2026-12-08 (build 29); re-run only after a change to the unlock code. The pass criteria need logcat (`adb logcat`) and a host shell to read `auth.log`. |
 | INV-3 | `pc` | Host with auditd rules (or `strace -f` on `sshd` children) recording exec and file writes, read back on a computer. A `check.sh` edited to print a command as `advice`. A panic revoke at the end, so a second install or re-onboarding afterwards. |
 | ONB-1 | `handy` | Host A three times fresh (VM snapshot to reset), only OpenSSH, systemd and a `stackward-agent` user with a one-time password; no admin script. Stopwatch for the 3 runs. |
-| ONB-2 | `pc` | `adb` for logcat grep and storage inspection; a known setup password; one successful and one failed setup (e.g. wrong password). See the note below on `run-as`. |
+| ONB-2 | `pc` | `adb` for logcat grep and storage inspection; a known setup password; one successful and one failed setup (e.g. wrong password). Storage inspection on a debug build of the same commit, see section 1. |
 | ONB-4 | `handy` | Bastion host that reaches Host A; Host A not directly reachable from the phone (or reached only via the bastion). |
 | ONB-5 | `handy` | Host with a port-knock daemon (e.g. `knockd`) that opens SSH only after the configured sequence; the sequence entered in the app. |
 | CHK-1 | `handy` | Host B (`bootstrap_linux.sh` run) in a healthy state: no full disk, no failed unit, SSH password auth off. |
@@ -180,14 +186,10 @@ run counts. This table does not change any scenario or the gate.
 | CVE-6 | `handy` | A host with no inventory and a fresh install with no feed; for the stale cases a feed older than 3 days and an inventory older than 7 days (wait, or keep an old phone state). |
 | CVE-7 | `handy` | Scanned host with findings in several bands, including one KEV-listed CVE; ideally one with a fix and one without. |
 | CVE-8 | `pc` | Observer as in INV-1 (`tcpdump` or a TLS-SNI log); feed update run during the capture. Can be done in the same capture as INV-1. |
-| CVE-9 | `pc` | `adb` to inspect app-private storage and confirm backup is off (`adb shell dumpsys package dev.stackward.dogfood`); an inventory update done first. See the note below on `run-as`. |
-| SEC-1 | `handy` | Two reachable hosts with the app's key, ideally one unreachable host too; host shell to check `authorized_keys` afterwards. Done last in a session, it wipes the app. |
+| CVE-9 | `pc` | `adb` to inspect app-private storage and confirm backup is off (`adb shell dumpsys package dev.stackward.dogfood`); an inventory update done first. Storage inspection on a debug build of the same commit, see section 1. |
+| SEC-1 | `pc` | Two reachable hosts with the app's key, ideally one unreachable host too; host shell to check `authorized_keys` afterwards. Done last in a session, it wipes the app. `adb` and a debug build of the same commit for the storage inspection, see section 1. |
 
-**Note on `run-as`:** the signed dogfood build sets `isDebuggable = false`
-(`app/build.gradle.kts`), and `adb shell run-as` only works for debuggable apps. The
-storage part of ONB-2 and CVE-9 therefore cannot be checked that way on the gate build;
-logcat and `dumpsys package` still work. How to inspect storage instead is an open
-decision, not settled here.
+**Note on `run-as`:** see the storage-check build in section 1.
 
 ## 9. Sign-off log
 
@@ -207,7 +209,7 @@ as its latest row; a failing row reopens it.
 ## 10. v1 release gate
 
 v1 is acceptable when **all** of these are Verified ✅ on a signed dogfood build
-(PRD D13):
+(storage part of ONB-2, CVE-9 and SEC-1: storage-check build, section 1) (PRD D13):
 
 - `INV-1` (short capture), `INV-2b`, `INV-3`.
 - `ONB-1`, `ONB-2`, `ONB-4`, `ONB-5`.
