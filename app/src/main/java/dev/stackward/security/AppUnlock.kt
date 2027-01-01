@@ -41,9 +41,15 @@ class AppUnlock(
     /** The password dialog to show right now, or null. Collected by the UI. */
     val request: StateFlow<PasswordRequest?> = _request.asStateFlow()
 
-    suspend fun ensureUnlocked(gate: UserPresenceGate, title: String, subtitle: String): Boolean =
+    suspend fun ensureUnlocked(
+        gate: UserPresenceGate,
+        title: String,
+        subtitle: String,
+        alias: String? = null,
+    ): Boolean =
         mutex.withLock {
-            val alias = activeAlias()
+            @Suppress("NAME_SHADOWING")
+            val alias = alias ?: activeAlias()
             if (keys.isUnlocked(alias)) {
                 return@withLock true
             }

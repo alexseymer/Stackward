@@ -105,7 +105,7 @@ class AgentKeyManager(
             .apply()
     }
 
-    fun usesHardwareKeystore(): Boolean = isKeystoreKey(KEY_ALIAS)
+    fun usesHardwareKeystore(alias: String = KEY_ALIAS): Boolean = isKeystoreKey(alias)
 
     /** Device can create a fingerprint-bound Keystore ECDSA P-256 key (API 33+ and strong biometric enrolled). */
     fun deviceSupportsFingerprintKey(): Boolean = canUseKeystoreKey()
@@ -199,7 +199,8 @@ class AgentKeyManager(
             .putString(prefKey(alias, SUFFIX_IV), JavaBase64.getEncoder().encodeToString(sealed.iv))
             .putInt(prefKey(alias, SUFFIX_ITERATIONS), sealed.iterations)
             .remove(prefKey(alias, SUFFIX_PRIVATE))
-            .apply()
+            .commit()
+            .also { written -> check(written) { "Failed to persist the new SSH key" } }
         // The user just typed the password, so the key is usable right away for the same window.
         sessions.putSoftwareKey(alias, keyPair)
         return keyPair

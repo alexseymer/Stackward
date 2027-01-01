@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -17,17 +20,22 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.stackward.R
 import dev.stackward.ui.security.BiometricGate
 import dev.stackward.ui.theme.DcCard
@@ -100,12 +108,29 @@ fun SettingsScreen(
             destructiveConfirm = true,
             onConfirm = {
                 viewModel.dismissPanicConfirm()
-                viewModel.launchPanicWithBiometric(biometricGate, onPanicRevoked) {
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                    panicExportLauncher.launch("stackward-audit-$stamp.json")
-                }
+                viewModel.launchPanicWithBiometric(biometricGate)
             },
             onDismiss = viewModel::dismissPanicConfirm,
+        )
+    }
+
+    uiState.panicResult?.let { remaining ->
+        val failure = uiState.error
+        val body = when {
+            failure != null -> failure
+            remaining.isEmpty() -> stringResource(R.string.panic_result_all_removed)
+            else -> stringResource(R.string.panic_result_remaining, remaining.joinToString("\n"))
+        }
+        PanicResultDialog(
+            title = stringResource(R.string.panic_result_title),
+            body = body,
+            okLabel = stringResource(R.string.panic_result_ok),
+            onOk = {
+                viewModel.dismissPanicResult()
+                onPanicRevoked()
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                panicExportLauncher.launch("stackward-audit-$stamp.json")
+            },
         )
     }
 
@@ -163,6 +188,61 @@ fun SettingsScreen(
             }
             uiState.error?.let { error ->
                 Text(error, fontSize = 14.sp, color = dc.errorText)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanicResultDialog(
+    title: String,
+    body: String,
+    okLabel: String,
+    onOk: () -> Unit,
+) {
+    val dc = LocalDcPalette.current
+    Dialog(
+        onDismissRequest = onOk,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = dc.dialogSurface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 22.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = dc.onSurface,
+                )
+                SelectionContainer {
+                    Text(
+                        text = body,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        color = dc.onSurface,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    TextButton(
+                        onClick = onOk,
+                        modifier = Modifier.height(48.dp),
+                    ) {
+                        Text(okLabel, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = dc.primary)
+                    }
+                }
             }
         }
     }

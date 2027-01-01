@@ -60,9 +60,22 @@ key install via the one-time password (`SessionSecretVault`, wiped afterwards) â
 
 ### Key rotation and panic revoke
 
-Rotation: generate a second key, append it with `AuthorizedKeysCommands.pushKey`, verify login with it, remove the old key's line,
-switch the active alias. Panic revoke: audit-log export, `revokeAll` (empty `authorized_keys`) on the selected host, then wipe local
-keys, profiles, pins, results, settings and the audit log even if the server step failed. Both need a biometric confirmation.
+Both act on every target from `KeyTargets.from`: each jump host and each host once (user, host, port), jump hosts first. Both
+need a confirmation and a biometric (or password) unlock.
+
+Rotation (`KeyRotationService`): generate the second key under the inactive alias. For each target in order, append it with
+`AuthorizedKeysCommands.pushKey` (logged in with the old key) and verify a login with the new key. If any push or verify fails or
+the user cancels an unlock, roll back: remove the new key's line from the targets it reached (reverse order), delete the new key,
+and keep the old key active. Only when every target has accepted the new key does the active alias switch (a failed write also
+rolls back). Then remove the old key's line with `revokeKey`, hosts first and jump hosts last (reverse order), logged in with the
+new key; hosts where that fails are reported as still carrying the old key. The audit log gets one entry with push, verify and
+removal status per target.
+
+Panic revoke (`PanicRevokeService`, `PanicRevoker`): remove this phone's own Stackward key lines (markers of both aliases) with
+`revokeKeys`; other lines in `authorized_keys` stay. Hosts first, then jump hosts, each phase in parallel, all within 30 s; the
+hosts get two thirds of that when jump hosts exist. Then write the audit entry, export the audit log, and always wipe local keys,
+profiles, pins, health, results, settings and the audit log, also when a host failed, timed out or the remote step threw. The
+result lists the hosts that may still carry the key.
 
 ## Host side
 

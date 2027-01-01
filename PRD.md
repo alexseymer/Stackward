@@ -177,8 +177,19 @@ Nothing in the app can change a host's state beyond its own footprint:
   SSH session therefore requires one biometric confirmation, which is what
   enforces invariant 2.
 - Biometric data never leaves the device; it only unlocks local key use.
-- Panic revoke removes the key from hosts it can still reach and wipes all
-  local credentials, pins and results. Key rotation is supported.
+- Panic revoke removes this phone's own Stackward key lines (both key
+  aliases; other lines in `authorized_keys` stay) from every host it can
+  reach, then from the jump hosts, one attempt each and at most 30 s in
+  total. Afterwards it always wipes all local credentials, pins and
+  results, and lists the hosts that may still carry the key.
+- Key rotation covers every host and jump host: the new key is added and
+  verified on all of them (jump hosts first) while the old key stays active;
+  only then is the new key made active (persisted) and the old one removed
+  from every host and from the phone. If any host fails or an unlock is
+  cancelled before the switch, nothing changes and the message names the
+  host. A failed removal of the old line afterwards keeps the rotation valid
+  and names the hosts that still carry it. Onboarding always installs the
+  active key.
 
 ### 5.4 Connectivity
 

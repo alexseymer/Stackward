@@ -119,6 +119,8 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     private val onboardingFlow = container.onboardingFlow
     private val secretVault = SessionSecretVault()
 
+    private fun activeAlias(): String = container.securitySettings.getActiveKeyAlias()
+
     companion object {
         private const val TAG = "Stackward"
     }
@@ -128,12 +130,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         var base = OnboardingUiState()
-        if (keyManager.hasKeypair()) {
+        if (keyManager.hasKeypair(activeAlias())) {
             runCatching {
-                val publicKey = keyManager.getPublicKeyOpenSSH()
+                val publicKey = keyManager.getPublicKeyOpenSSH(activeAlias())
                 base = base.copy(
                     publicKeyOpenSsh = publicKey,
-                    usesHardwareKeystore = keyManager.usesHardwareKeystore(),
+                    usesHardwareKeystore = keyManager.usesHardwareKeystore(activeAlias()),
                 )
             }
         }
@@ -143,11 +145,12 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     /** Clears wizard state so a new host can be provisioned. */
     fun startFresh() {
         wipeBootstrapSecrets()
-        val publicKey = runCatching { keyManager.getPublicKeyOpenSSH() }.getOrNull()
+        val publicKey = runCatching { keyManager.getPublicKeyOpenSSH(activeAlias()) }.getOrNull()
         _uiState.value = applyDevDefaults(
             OnboardingUiState(
                 publicKeyOpenSsh = publicKey,
-                usesHardwareKeystore = keyManager.hasKeypair() && keyManager.usesHardwareKeystore(),
+                usesHardwareKeystore = keyManager.hasKeypair(activeAlias()) &&
+                    keyManager.usesHardwareKeystore(activeAlias()),
             ),
         )
     }
@@ -290,21 +293,21 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             try {
                 // Phones that cannot make a biometric-bound key get a password-sealed key (PRD Q2).
                 val publicKey = withContext(Dispatchers.IO) {
-                    keyManager.generateKeypairWithPasswordPrompt(container.appUnlock)
+                    keyManager.generateKeypairWithPasswordPrompt(container.appUnlock, alias = activeAlias())
                         ?: run {
                             _uiState.update { it.copy(isGeneratingKey = false, message = str(R.string.unlock_cancelled)) }
                             return@withContext null
                         }
-                    keyManager.getPublicKeyOpenSSH()
+                    keyManager.getPublicKeyOpenSSH(activeAlias())
                 } ?: return@launch
-                Log.i(TAG, "generateSshKey: ok hardware=${keyManager.usesHardwareKeystore()}")
+                Log.i(TAG, "generateSshKey: ok hardware=${keyManager.usesHardwareKeystore(activeAlias())}")
                 val fillsPrivateKeyLogin =
                     _uiState.value.authMethod == BootstrapAuthMethod.PRIVATE_KEY &&
                         !secretVault.has(SessionSecretVault.Slot.PRIVATE_KEY_PEM)
                 _uiState.update {
                     it.copy(
                         publicKeyOpenSsh = publicKey,
-                        usesHardwareKeystore = keyManager.usesHardwareKeystore(),
+                        usesHardwareKeystore = keyManager.usesHardwareKeystore(activeAlias()),
                         isGeneratingKey = false,
                         message = if (fillsPrivateKeyLogin) {
                             str(R.string.msg_key_generated_filled)
@@ -444,6 +447,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                 keyManager = keyManager,
                 str = ::str,
             )?.let { message ->
+                wipeBootstrapSecrets()
                 _uiState.update { it.copy(error = message) }
                 return@launch
             }
@@ -560,7 +564,7 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
                             SessionSecretVault.Slot.PRIVATE_KEY_PASSPHRASE,
                         ),
                     )
-                } else if (state.publicKeyOpenSsh != null && keyManager.hasKeypair()) {
+                } else if (state.publicKeyOpenSsh != null && keyManager.hasKeypair(activeAlias())) {
                     BootstrapLogin(
                         method = BootstrapAuthMethod.PRIVATE_KEY,
                         useAgentKey = true,

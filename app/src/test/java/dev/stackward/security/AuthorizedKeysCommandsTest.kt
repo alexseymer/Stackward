@@ -16,6 +16,8 @@ class AuthorizedKeysCommandsTest {
     private lateinit var home: File
     private val keyA = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA a@phone-one"
     private val keyB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB b@phone-two"
+    private val markerA = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    private val markerB = "AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
 
     @Before
     fun setUp() {
@@ -41,7 +43,7 @@ class AuthorizedKeysCommandsTest {
         listOf(
             AuthorizedKeysCommands.pushKey(keyA),
             AuthorizedKeysCommands.revokeKey("AAAA"),
-            AuthorizedKeysCommands.revokeAll(),
+            AuthorizedKeysCommands.revokeKeys(listOf("AAAA", "BBBB")),
         ).forEach { assertFalse(it, it.contains("sudo")) }
     }
 
@@ -74,10 +76,30 @@ class AuthorizedKeysCommandsTest {
     }
 
     @Test
-    fun revokeAll_emptiesTheFile() {
-        sh(AuthorizedKeysCommands.pushKey(keyA))
-        assertEquals("all agent keys revoked", sh(AuthorizedKeysCommands.revokeAll()))
-        assertEquals(0L, File(home, ".ssh/authorized_keys").length())
+    fun revokeKeys_removesOnlyOwnLines_keepsForeignLines() {
+        val foreign = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFOREIGNFOREIGNforeignFOREIGN admin@laptop"
+        val comment = "# keep this comment"
+        File(home, ".ssh").mkdirs()
+        File(home, ".ssh/authorized_keys").writeText(
+            listOf(keyA, foreign, keyB, comment).joinToString("\n", postfix = "\n"),
+        )
+
+        assertEquals("key revoked", sh(AuthorizedKeysCommands.revokeKeys(listOf(markerA, markerB))))
+
+        assertEquals(listOf(foreign, comment), authorizedKeys())
+    }
+
+    @Test
+    fun revokeKeys_hostileMarkerIsQuoted() {
+        val marker = "x'; touch \"${'$'}HOME/pwned\"; echo '"
+        sh(AuthorizedKeysCommands.revokeKeys(listOf(marker)))
+        assertFalse(File(home, "pwned").exists())
+    }
+
+    @Test
+    fun revokeKeys_toleratesMissingFile() {
+        assertEquals("key revoked", sh(AuthorizedKeysCommands.revokeKeys(listOf("whatever"))))
+        assertFalse(File(home, ".ssh/authorized_keys").exists())
     }
 
     @Test
@@ -88,5 +110,36 @@ class AuthorizedKeysCommandsTest {
 
         assertFalse(File(home, "pwned").exists())
         assertFalse(File(home, "pwned2").exists())
+    }
+
+    @Test
+    fun revokeKeys_grepErrorLeavesFileUntouchedAndFails() {
+        assumeTrue(System.getProperty("user.name") != "root") // root reads a mode-000 file anyway
+        sh(AuthorizedKeysCommands.pushKey(keyA))
+        sh(AuthorizedKeysCommands.pushKey(keyB))
+        val file = File(home, ".ssh/authorized_keys")
+        assertTrue(file.setReadable(false, false))
+
+        val process = ProcessBuilder("sh", "-c", AuthorizedKeysCommands.revokeKeys(listOf("a@phone-one")))
+            .redirectErrorStream(true)
+            .apply { environment()["HOME"] = home.absolutePath }
+            .start()
+        val out = process.inputStream.bufferedReader().readText()
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+
+        assertTrue(file.setReadable(true, true))
+        assertTrue(out, process.exitValue() != 0)
+        assertFalse(out, out.contains("key revoked\n") || out.trim().endsWith("key revoked"))
+        assertEquals(listOf(keyA, keyB), authorizedKeys())
+        assertFalse(File(home, ".ssh/authorized_keys.tmp").exists())
+    }
+
+    @Test
+    fun revokeKeys_rejectsMarkersThatWouldMatchEveryLine() {
+        for (bad in listOf("", " ", "AAAA\nBBBB", "AAAA\r")) {
+            val error = runCatching { AuthorizedKeysCommands.revokeKeys(listOf("AAAA", bad)) }.exceptionOrNull()
+            assertTrue("accepted ${bad.length}-char marker", error is IllegalArgumentException)
+        }
+        assertTrue(runCatching { AuthorizedKeysCommands.pushKey("ssh-ed25519 AAAA\nssh-ed25519 BBBB") }.exceptionOrNull() is IllegalArgumentException)
     }
 }
